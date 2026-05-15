@@ -10,6 +10,7 @@ $boot = [
     'cesiumIonToken' => $config['cesium_ion_token'],
     'hasIonToken' => $config['cesium_ion_token'] !== '',
     'apiBase' => 'api',
+    'buildingSources' => $config['building_sources'],
     'defaultProject' => $config['default_project'],
 ];
 $cesiumVersion = htmlspecialchars((string)$config['cesium_version'], ENT_QUOTES, 'UTF-8');
@@ -53,6 +54,9 @@ $cesiumVersion = htmlspecialchars((string)$config['cesium_version'], ENT_QUOTES,
         </button>
         <button class="tool-button" type="button" id="btnPresentationMode" title="展示模式" data-testid="presentation-mode">
             <i data-lucide="clapperboard"></i>
+        </button>
+        <button class="tool-button" type="button" id="btnLoadNtBuildings" title="套新北建物" data-testid="load-nt-buildings">
+            <i data-lucide="building-2"></i>
         </button>
         <button class="tool-button" type="button" id="btnZoomHome" title="回專案範圍" data-testid="zoom-home">
             <i data-lucide="locate-fixed"></i>
@@ -185,6 +189,29 @@ $cesiumVersion = htmlspecialchars((string)$config['cesium_version'], ENT_QUOTES,
                 </button>
             </div>
             <div id="sceneDraftMeta" class="mini-meta mt-2">點：直接放置；線/面：點選地圖後按儲存元件</div>
+        </section>
+
+        <section class="panel-section">
+            <div class="section-title">新北建物</div>
+            <div class="field-grid">
+                <div>
+                    <label class="form-label" for="buildingWmsId">WMS ID</label>
+                    <input id="buildingWmsId" class="form-control form-control-sm" type="number" step="1" value="8418">
+                </div>
+                <div>
+                    <label class="form-label" for="buildingLimit">筆數</label>
+                    <input id="buildingLimit" class="form-control form-control-sm" type="number" min="1" max="1200" step="50" value="350">
+                </div>
+            </div>
+            <div class="button-row mt-3">
+                <button id="btnLoadBuildings" class="btn btn-sm btn-success" type="button">
+                    <i data-lucide="building-2"></i><span>套目前視角</span>
+                </button>
+                <button id="btnClearBuildings" class="btn btn-sm btn-outline-light" type="button">
+                    <i data-lucide="eraser"></i>
+                </button>
+            </div>
+            <div id="buildingMeta" class="mini-meta mt-2">尚未載入</div>
         </section>
 
         <section class="panel-section">

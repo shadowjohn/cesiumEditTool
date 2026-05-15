@@ -11,6 +11,15 @@
         ground: { label: '地表貼皮', geometry: 'POLYGON', color: '#74a05f', opacity: 0.55, width: 40, length: 40, height: 0 },
         object: { label: '設施物件', geometry: 'POINT', color: '#e3b44b', opacity: 0.9, width: 8, length: 8, height: 3 }
     };
+    const buildingSourceMeta = boot.buildingSources && boot.buildingSources.new_taipei_113
+        ? boot.buildingSources.new_taipei_113
+        : {
+            name: '新北市 113 年三維建物',
+            wms_id: 8418,
+            identity_url: 'https://3wa.tw/easymap_server/identity.php',
+            default_limit: 350,
+            max_limit: 1200
+        };
     const state = {
         viewer: null,
         mode: 'select',
@@ -22,6 +31,8 @@
         sceneItems: [],
         treeEntities: new Map(),
         sceneEntities: new Map(),
+        externalBuildings: [],
+        externalBuildingEntities: [],
         previewEntities: [],
         drawingPoints: [],
         drawingEntity: null,
@@ -63,6 +74,7 @@
             method: opt.method || 'POST',
             data: data || {},
             dataType: 'json',
+            crossDomain: opt.crossDomain === true || /^https?:\/\//i.test(url),
             processData: !isFormData,
             contentType: isFormData ? false : 'application/x-www-form-urlencoded; charset=UTF-8',
             timeout: opt.timeout || 45000
@@ -70,14 +82,18 @@
             setSaving('Ready');
             if (!resp || resp.ok === false) {
                 const message = resp && resp.error ? resp.error : 'API 回應不合法';
-                window.dialogMyBoxOn(message, '失敗', 'error');
+                if (!opt.silent) {
+                    window.dialogMyBoxOn(message, '失敗', 'error');
+                }
                 throw new Error(message);
             }
             return resp;
         }).catch(function (xhr) {
             setSaving('Error');
             const message = xhr && xhr.responseJSON && xhr.responseJSON.error ? xhr.responseJSON.error : (xhr.message || '連線失敗');
-            window.dialogMyBoxOn(message, '失敗', 'error');
+            if (!opt.silent) {
+                window.dialogMyBoxOn(message, '失敗', 'error');
+            }
             throw xhr;
         });
     };
@@ -137,6 +153,7 @@
             setMode($(this).data('mode'));
         });
         $('#btnPresentationMode').on('click', togglePresentationMode);
+        $('#btnLoadNtBuildings').on('click', loadNewTaipeiBuildings);
         $('#btnZoomHome').on('click', zoomHome);
         $('#versionSelect').on('change', function () {
             const versionId = Number($(this).val());
@@ -159,6 +176,8 @@
         $('#btnSaveSceneItem').on('click', saveSceneItem);
         $('#btnDeleteSceneItem').on('click', deleteSceneItem);
         $('#btnClearSceneDraft').on('click', clearSceneDraft);
+        $('#btnLoadBuildings').on('click', loadNewTaipeiBuildings);
+        $('#btnClearBuildings').on('click', clearExternalBuildings);
         $('#btnPreviewScatter').on('click', previewScatter);
         $('#btnCommitScatter').on('click', commitScatter);
         $('#btnClearScatter').on('click', clearScatterDraft);
@@ -433,6 +452,135 @@
 
         const entity = state.viewer.entities.add(entityOptions);
         state.sceneEntities.set(Number(item.item_id), entity);
+    }
+
+    function loadNewTaipeiBuildings() {
+        if (!state.viewer) {
+            return $.Deferred().resolve().promise();
+        }
+        const center = currentViewCenter();
+        const maxLimit = Number(buildingSourceMeta.max_limit || 1200);
+        const limit = clamp(Number($('#buildingLimit').val() || buildingSourceMeta.default_limit || 350), 1, maxLimit);
+        const wmsId = Number($('#buildingWmsId').val() || buildingSourceMeta.wms_id || 8418);
+        const url = String(buildingSourceMeta.identity_url || 'https://3wa.tw/easymap_server/identity.php')
+            + '?' + $.param({
+                mode: 'identity',
+                wms_id: wmsId,
+                lon: round(center.lon, 8),
+                lat: round(center.lat, 8),
+                limit: limit
+            });
+        $('#buildingMeta').text('讀取新北建物中...');
+        return window.myAjax_async_json(url, '', { method: 'GET', timeout: 65000, crossDomain: true, silent: true })
+            .catch(function () {
+                $('#buildingMeta').text('CORS 直連失敗，改用本機 proxy...');
+                return window.myAjax_async_json(apiBase + '/buildings.php', {
+                    action: 'query',
+                    source: 'new_taipei_113',
+                    wms_id: wmsId,
+                    lon: round(center.lon, 8),
+                    lat: round(center.lat, 8),
+                    limit: limit
+                }, { method: 'GET', timeout: 65000 });
+            }).then(function (resp) {
+            if (!resp || resp.STATUS !== 'OK') {
+                const message = resp && resp.msg ? resp.msg : '建物服務回應失敗';
+                $('#buildingMeta').text(message);
+                throw new Error(message);
+            }
+            state.externalBuildings = normalizeExternalBuildings(resp.DATA || []);
+            renderExternalBuildings();
+            updateCountBadge();
+            const title = resp.WMS_INFO && resp.WMS_INFO.title ? resp.WMS_INFO.title : buildingSourceMeta.name;
+            $('#buildingMeta').text(title + '：' + state.externalBuildings.length + ' 棟 / ' + round(center.lon, 5) + ', ' + round(center.lat, 5));
+            window.dialogMyBoxOn('已套用 ' + state.externalBuildings.length + ' 棟新北建物。', '新北建物', 'success');
+            return resp;
+        });
+    }
+
+    function normalizeExternalBuildings(rows) {
+        return (rows || []).filter(row => row && row.ORZ_WKT).map(function (row) {
+            return {
+                ogc_fid: row.ogc_fid || null,
+                build_id: row.build_id || row.id || null,
+                name: row.buildname || row['建物編號'] || '',
+                lon: Number(row.ORZ_LON || 0),
+                lat: Number(row.ORZ_LAT || 0),
+                distance_m: Number(row.ORZ_DISTANCE || 0),
+                height_m: externalBuildingHeight(row),
+                floors: Number(row.build_no || row.b1d || row['建物樓層數'] || 0),
+                lod: row.model_lod || null,
+                wkt: row.ORZ_WKT
+            };
+        });
+    }
+
+    function externalBuildingHeight(row) {
+        if (Number(row.build_h) > 0) {
+            return round(Number(row.build_h), 2);
+        }
+        if (Number(row.b1d) > 0) {
+            return round(Number(row.b1d) * 3.5, 2);
+        }
+        if (Number(row['建物樓層數']) > 0) {
+            return round(Number(row['建物樓層數']) * 3.5, 2);
+        }
+        return 3.5;
+    }
+
+    function renderExternalBuildings() {
+        clearExternalBuildingEntities();
+        let rendered = 0;
+        state.externalBuildings.forEach(function (building) {
+            const hierarchies = parseWktPolygonHierarchies(building.wkt);
+            const height = Math.max(1, Number(building.height_m || 3.5));
+            hierarchies.forEach(function (hierarchy) {
+                const id = String(building.ogc_fid || building.build_id || rendered);
+                const entity = state.viewer.entities.add({
+                    polygon: {
+                        hierarchy: hierarchy,
+                        height: 0,
+                        extrudedHeight: height,
+                        material: buildingHeightColor(height),
+                        outline: false,
+                        closeTop: true,
+                        closeBottom: true
+                    },
+                    properties: {
+                        externalBuildingId: id,
+                        buildingHeight: height
+                    }
+                });
+                state.externalBuildingEntities.push(entity);
+                rendered++;
+            });
+        });
+        $('#buildingMeta').text('已渲染 ' + rendered + ' 個建物面');
+    }
+
+    function clearExternalBuildings() {
+        state.externalBuildings = [];
+        clearExternalBuildingEntities();
+        updateCountBadge();
+        $('#buildingMeta').text('尚未載入');
+    }
+
+    function clearExternalBuildingEntities() {
+        state.externalBuildingEntities.forEach(entity => state.viewer.entities.remove(entity));
+        state.externalBuildingEntities = [];
+    }
+
+    function buildingHeightColor(height) {
+        if (height >= 60) {
+            return Cesium.Color.fromCssColorString('#dc3b32').withAlpha(0.78);
+        }
+        if (height >= 28) {
+            return Cesium.Color.fromCssColorString('#e89f3d').withAlpha(0.76);
+        }
+        if (height >= 12) {
+            return Cesium.Color.fromCssColorString('#e9d8aa').withAlpha(0.74);
+        }
+        return Cesium.Color.fromCssColorString('#f4f1e8').withAlpha(0.7);
     }
 
     function modelUri(asset) {
@@ -756,10 +904,13 @@
         const props = picked && picked.id && picked.id.properties ? picked.id.properties : null;
         const treeId = props && props.treeId ? props.treeId.getValue() : null;
         const itemId = props && props.itemId ? props.itemId.getValue() : null;
+        const externalBuildingId = props && props.externalBuildingId ? props.externalBuildingId.getValue() : null;
         if (treeId) {
             selectTree(Number(treeId));
         } else if (itemId) {
             selectSceneItem(Number(itemId));
+        } else if (externalBuildingId) {
+            showExternalBuilding(String(externalBuildingId));
         }
     }
 
@@ -1251,8 +1402,20 @@
     }
 
     function updateCountBadge() {
-        const total = state.trees.length + state.sceneItems.length;
-        $('#treeCountBadge').text(total).attr('title', '樹 ' + state.trees.length + ' / 元件 ' + state.sceneItems.length);
+        const total = state.trees.length + state.sceneItems.length + state.externalBuildings.length;
+        $('#treeCountBadge').text(total).attr('title', '樹 ' + state.trees.length + ' / 元件 ' + state.sceneItems.length + ' / 新北建物 ' + state.externalBuildings.length);
+    }
+
+    function showExternalBuilding(externalBuildingId) {
+        const building = state.externalBuildings.find(function (item) {
+            return String(item.ogc_fid || item.build_id) === String(externalBuildingId);
+        });
+        if (!building) {
+            return;
+        }
+        const text = 'ID ' + (building.build_id || building.ogc_fid) + ' / 高 ' + building.height_m + 'm / 距離 ' + round(building.distance_m, 1) + 'm';
+        $('#buildingMeta').text(text);
+        window.dialogMyBoxOn(text, '新北建物', 'info');
     }
 
     function zoomHome() {
@@ -1299,6 +1462,22 @@
         return Cesium.Cartographic.fromCartesian(cartesian);
     }
 
+    function currentViewCenter() {
+        const canvas = state.viewer.scene.canvas;
+        const cartographic = windowPositionToCartographic(new Cesium.Cartesian2(canvas.clientWidth / 2, canvas.clientHeight / 2));
+        if (cartographic) {
+            return {
+                lon: Cesium.Math.toDegrees(cartographic.longitude),
+                lat: Cesium.Math.toDegrees(cartographic.latitude)
+            };
+        }
+        const project = state.project || boot.defaultProject;
+        return {
+            lon: Number(project.center_lon || project.centerLon || boot.defaultProject.center_lon),
+            lat: Number(project.center_lat || project.centerLat || boot.defaultProject.center_lat)
+        };
+    }
+
     function offsetPosition(lon, lat, eastMeters, northMeters, heightMeters) {
         const origin = Cesium.Cartesian3.fromDegrees(Number(lon), Number(lat), 0);
         const transform = Cesium.Transforms.eastNorthUpToFixedFrame(origin);
@@ -1334,6 +1513,109 @@
         } catch (e) {
             return fallback;
         }
+    }
+
+    function parseWktPolygonHierarchies(wkt) {
+        const text = String(wkt || '').trim().replace(/^SRID=\d+;/i, '');
+        if (!text) {
+            return [];
+        }
+        if (/^GEOMETRYCOLLECTION/i.test(text)) {
+            return splitWktTopLevel(wktInner(text)).flatMap(parseWktPolygonHierarchies);
+        }
+        if (/^MULTIPOLYGON/i.test(text)) {
+            return splitWktTopLevel(wktInner(text)).flatMap(polygonPartToHierarchy);
+        }
+        if (/^POLYGON/i.test(text)) {
+            return polygonPartToHierarchy(wktInner(text));
+        }
+        return [];
+    }
+
+    function polygonPartToHierarchy(part) {
+        let body = String(part || '').trim();
+        if (body.startsWith('((') && body.endsWith('))') && parensWrapWholeText(body)) {
+            body = body.slice(1, -1).trim();
+        }
+        const rings = splitWktTopLevel(body)
+            .map(stripOuterParens)
+            .map(parseWktRing)
+            .filter(ring => ring.length >= 3);
+        if (!rings.length) {
+            return [];
+        }
+        const outer = Cesium.Cartesian3.fromDegreesArray(rings[0].flat());
+        const holes = rings.slice(1).map(function (ring) {
+            return new Cesium.PolygonHierarchy(Cesium.Cartesian3.fromDegreesArray(ring.flat()));
+        });
+        return [new Cesium.PolygonHierarchy(outer, holes)];
+    }
+
+    function parseWktRing(text) {
+        return String(text || '').split(',').map(function (pair) {
+            const parts = pair.trim().split(/\s+/).map(Number);
+            return [parts[0], parts[1]];
+        }).filter(function (point) {
+            return Number.isFinite(point[0]) && Number.isFinite(point[1]);
+        });
+    }
+
+    function wktInner(text) {
+        const start = text.indexOf('(');
+        const end = text.lastIndexOf(')');
+        if (start < 0 || end <= start) {
+            return '';
+        }
+        return text.slice(start + 1, end).trim();
+    }
+
+    function stripOuterParens(text) {
+        let value = String(text || '').trim();
+        while (value.startsWith('(') && value.endsWith(')') && parensWrapWholeText(value)) {
+            value = value.slice(1, -1).trim();
+        }
+        return value;
+    }
+
+    function parensWrapWholeText(text) {
+        let depth = 0;
+        for (let i = 0; i < text.length; i++) {
+            const ch = text[i];
+            if (ch === '(') {
+                depth++;
+            } else if (ch === ')') {
+                depth--;
+                if (depth === 0 && i < text.length - 1) {
+                    return false;
+                }
+            }
+            if (depth < 0) {
+                return false;
+            }
+        }
+        return depth === 0;
+    }
+
+    function splitWktTopLevel(text) {
+        const parts = [];
+        let depth = 0;
+        let start = 0;
+        for (let i = 0; i < text.length; i++) {
+            const ch = text[i];
+            if (ch === '(') {
+                depth++;
+            } else if (ch === ')') {
+                depth--;
+            } else if (ch === ',' && depth === 0) {
+                parts.push(text.slice(start, i).trim());
+                start = i + 1;
+            }
+        }
+        const tail = text.slice(start).trim();
+        if (tail) {
+            parts.push(tail);
+        }
+        return parts;
     }
 
     function clamp(value, min, max) {
