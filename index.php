@@ -51,6 +51,9 @@ $cesiumVersion = htmlspecialchars((string)$config['cesium_version'], ENT_QUOTES,
         <button class="tool-button" type="button" data-mode="draw-scene-polygon" title="畫水面/貼皮" data-testid="mode-draw-scene-polygon">
             <i data-lucide="shapes"></i>
         </button>
+        <button class="tool-button" type="button" id="btnPresentationMode" title="展示模式" data-testid="presentation-mode">
+            <i data-lucide="clapperboard"></i>
+        </button>
         <button class="tool-button" type="button" id="btnZoomHome" title="回專案範圍" data-testid="zoom-home">
             <i data-lucide="locate-fixed"></i>
         </button>
@@ -244,6 +247,11 @@ $cesiumVersion = htmlspecialchars((string)$config['cesium_version'], ENT_QUOTES,
         <span id="readyLabel">Cesium loading</span>
         <span id="saveLabel">Ready</span>
     </footer>
+
+    <div id="presentationHud" aria-hidden="true">
+        <div class="hud-title">Danjiang Rapid Viz</div>
+        <div class="hud-subtitle">Cinematic preview layer · roads · skyline · traffic · signs</div>
+    </div>
 </main>
 
 <div class="toast-container position-fixed top-0 end-0 p-3" id="toastHost"></div>

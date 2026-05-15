@@ -27,6 +27,10 @@
         drawingEntity: null,
         sceneDraftPoints: [],
         sceneDraftEntity: null,
+        presentationActive: false,
+        presentationEntities: [],
+        trafficCallbacks: [],
+        savedCamera: null,
         selectedTreeId: null,
         selectedSceneItemId: null,
         tileReady: false
@@ -132,6 +136,7 @@
         $('.tool-button[data-mode]').on('click', function () {
             setMode($(this).data('mode'));
         });
+        $('#btnPresentationMode').on('click', togglePresentationMode);
         $('#btnZoomHome').on('click', zoomHome);
         $('#versionSelect').on('change', function () {
             const versionId = Number($(this).val());
@@ -435,6 +440,281 @@
             return Cesium.IonResource.fromAssetId(Number(asset.source_ref));
         }
         return asset.source_ref;
+    }
+
+    function togglePresentationMode() {
+        if (state.presentationActive) {
+            stopPresentationMode();
+        } else {
+            startPresentationMode();
+        }
+    }
+
+    function startPresentationMode() {
+        state.presentationActive = true;
+        state.savedCamera = {
+            position: Cesium.Cartesian3.clone(state.viewer.camera.position),
+            direction: Cesium.Cartesian3.clone(state.viewer.camera.direction),
+            up: Cesium.Cartesian3.clone(state.viewer.camera.up),
+            right: Cesium.Cartesian3.clone(state.viewer.camera.right)
+        };
+        document.body.classList.add('presentation-active');
+        setMode('select');
+        clearPresentationLayer();
+        buildPresentationLayer();
+        flyPresentationCamera();
+        $('#modeLabel').text('展示模式');
+        $('#saveLabel').text('Cinematic');
+        window.dialogMyBoxOn('展示模式已啟用', 'Rapid Viz', 'success');
+    }
+
+    function stopPresentationMode() {
+        state.presentationActive = false;
+        document.body.classList.remove('presentation-active');
+        clearPresentationLayer();
+        if (state.savedCamera) {
+            state.viewer.camera.flyTo({
+                destination: state.savedCamera.position,
+                orientation: {
+                    direction: state.savedCamera.direction,
+                    up: state.savedCamera.up
+                },
+                duration: 0.8
+            });
+        }
+        $('#modeLabel').text('選取');
+        $('#saveLabel').text('Ready');
+    }
+
+    function buildPresentationLayer() {
+        const project = state.project || boot.defaultProject;
+        const centerLon = Number(project.center_lon || project.centerLon || boot.defaultProject.center_lon);
+        const centerLat = Number(project.center_lat || project.centerLat || boot.defaultProject.center_lat);
+        addDemoSkyline(centerLon, centerLat);
+        addDemoRoadSystem(centerLon, centerLat);
+        addDemoTraffic(centerLon, centerLat);
+        addDemoSign(centerLon, centerLat);
+        addDemoWaterAndGreen(centerLon, centerLat);
+    }
+
+    function clearPresentationLayer() {
+        state.trafficCallbacks.forEach(cb => state.viewer.clock.onTick.removeEventListener(cb));
+        state.trafficCallbacks = [];
+        state.presentationEntities.forEach(entity => state.viewer.entities.remove(entity));
+        state.presentationEntities = [];
+    }
+
+    function flyPresentationCamera() {
+        const project = state.project || boot.defaultProject;
+        const centerLon = Number(project.center_lon || project.centerLon || boot.defaultProject.center_lon);
+        const centerLat = Number(project.center_lat || project.centerLat || boot.defaultProject.center_lat);
+        const focus = offsetPosition(centerLon, centerLat, 0, 240, 35);
+        state.viewer.camera.flyToBoundingSphere(new Cesium.BoundingSphere(focus, 900), {
+            offset: new Cesium.HeadingPitchRange(
+                Cesium.Math.toRadians(0),
+                Cesium.Math.toRadians(-33),
+                2350
+            ),
+            duration: 1.2
+        });
+    }
+
+    function addDemoRoadSystem(centerLon, centerLat) {
+        const roadColor = Cesium.Color.fromCssColorString('#5f676d').withAlpha(0.96);
+        const laneColor = Cesium.Color.WHITE.withAlpha(0.85);
+        const grassColor = Cesium.Color.fromCssColorString('#4c7d4c').withAlpha(0.72);
+        const roadOffsets = [-42, -14, 14, 42];
+        roadOffsets.forEach(function (offset) {
+            addPresentationEntity({
+                corridor: {
+                    positions: [
+                        offsetPosition(centerLon, centerLat, offset - 24, -980, 2),
+                        offsetPosition(centerLon, centerLat, offset - 8, -250, 2),
+                        offsetPosition(centerLon, centerLat, offset + 8, 420, 2),
+                        offsetPosition(centerLon, centerLat, offset + 28, 1180, 2)
+                    ],
+                    width: 24,
+                    cornerType: Cesium.CornerType.ROUNDED,
+                    material: roadColor,
+                    outline: true,
+                    outlineColor: Cesium.Color.BLACK.withAlpha(0.35)
+                }
+            });
+        });
+
+        roadOffsets.forEach(function (offset) {
+            addPresentationEntity({
+                polyline: {
+                    positions: [
+                        offsetPosition(centerLon, centerLat, offset - 34, -1120, 18),
+                        offsetPosition(centerLon, centerLat, offset - 14, -420, 18),
+                        offsetPosition(centerLon, centerLat, offset + 10, 260, 18),
+                        offsetPosition(centerLon, centerLat, offset + 42, 1220, 18)
+                    ],
+                    width: 24,
+                    material: Cesium.Color.fromCssColorString('#1f2933').withAlpha(0.98),
+                    depthFailMaterial: Cesium.Color.fromCssColorString('#1f2933').withAlpha(0.98)
+                }
+            });
+        });
+
+        [-58, -28, 0, 28, 58].forEach(function (offset) {
+            addPresentationEntity({
+                polyline: {
+                    positions: [
+                        offsetPosition(centerLon, centerLat, offset - 24, -1120, 22),
+                        offsetPosition(centerLon, centerLat, offset - 4, -420, 22),
+                        offsetPosition(centerLon, centerLat, offset + 12, 260, 22),
+                        offsetPosition(centerLon, centerLat, offset + 38, 1220, 22)
+                    ],
+                    width: 3,
+                    material: laneColor,
+                    depthFailMaterial: laneColor
+                }
+            });
+        });
+
+        [-86, 86].forEach(function (offset) {
+            addPresentationEntity({
+                corridor: {
+                    positions: [
+                        offsetPosition(centerLon, centerLat, offset, -980, 1),
+                        offsetPosition(centerLon, centerLat, offset + 10, 1180, 1)
+                    ],
+                    width: 18,
+                    material: grassColor
+                }
+            });
+        });
+    }
+
+    function addDemoTraffic(centerLon, centerLat) {
+        const carColors = ['#0ea5e9', '#ef4444', '#f8fafc', '#f59e0b', '#22c55e', '#64748b'];
+        for (let i = 0; i < 22; i++) {
+            const laneOffset = [-42, -14, 14, 42][i % 4];
+            const speed = 28 + (i % 5) * 7;
+            const start = -930 + i * 88;
+            const entity = addPresentationEntity({
+                position: offsetPosition(centerLon, centerLat, laneOffset, start, 7),
+                point: {
+                    pixelSize: 11,
+                    color: Cesium.Color.fromCssColorString(carColors[i % carColors.length]).withAlpha(0.98),
+                    outlineColor: Cesium.Color.WHITE.withAlpha(0.75),
+                    outlineWidth: 1,
+                    disableDepthTestDistance: Number.POSITIVE_INFINITY
+                }
+            });
+            const cb = function (clock) {
+                const seconds = Cesium.JulianDate.secondsDifference(clock.currentTime, clock.startTime);
+                const north = wrapRange(start + seconds * speed, -980, 1180);
+                entity.position = offsetPosition(centerLon, centerLat, laneOffset + north * 0.018, north, 28);
+            };
+            state.viewer.clock.onTick.addEventListener(cb);
+            state.trafficCallbacks.push(cb);
+        }
+    }
+
+    function addDemoSign(centerLon, centerLat) {
+        const gantryNorth = 210;
+        addPresentationEntity({
+            polyline: {
+                positions: [
+                    offsetPosition(centerLon, centerLat, -126, gantryNorth, 58),
+                    offsetPosition(centerLon, centerLat, 126, gantryNorth, 58)
+                ],
+                width: 28,
+                material: Cesium.Color.BLACK.withAlpha(0.96),
+                depthFailMaterial: Cesium.Color.BLACK.withAlpha(0.96)
+            }
+        });
+        addPresentationEntity({
+            position: offsetPosition(centerLon, centerLat, 0, gantryNorth, 28),
+            box: {
+                dimensions: new Cesium.Cartesian3(170, 6, 9),
+                material: Cesium.Color.BLACK.withAlpha(0.88),
+                outline: true,
+                outlineColor: Cesium.Color.WHITE.withAlpha(0.45)
+            },
+            label: {
+                text: 'Danjiang Blvd',
+                font: 'bold 30px "Segoe UI", sans-serif',
+                fillColor: Cesium.Color.WHITE,
+                outlineColor: Cesium.Color.BLACK,
+                outlineWidth: 2,
+                style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+                pixelOffset: new Cesium.Cartesian2(0, -18),
+                disableDepthTestDistance: Number.POSITIVE_INFINITY
+            }
+        });
+        [-82, 82].forEach(function (east) {
+            addPresentationEntity({
+                polyline: {
+                    positions: [
+                        offsetPosition(centerLon, centerLat, east, gantryNorth, 4),
+                        offsetPosition(centerLon, centerLat, east, gantryNorth, 58)
+                    ],
+                    width: 8,
+                    material: Cesium.Color.DARKSLATEGRAY.withAlpha(0.98),
+                    depthFailMaterial: Cesium.Color.DARKSLATEGRAY.withAlpha(0.98)
+                }
+            });
+        });
+    }
+
+    function addDemoSkyline(centerLon, centerLat) {
+        const skyline = [
+            [-360, 1320, 62, 34, 90], [-285, 1380, 48, 36, 68], [-210, 1330, 42, 42, 118],
+            [-120, 1450, 64, 40, 76], [-40, 1370, 38, 38, 145], [48, 1420, 56, 42, 98],
+            [125, 1340, 44, 36, 72], [205, 1460, 50, 46, 132], [285, 1390, 60, 42, 86],
+            [365, 1445, 48, 40, 108]
+        ];
+        skyline.forEach(function (b, idx) {
+            const height = b[4];
+            addPresentationEntity({
+                position: offsetPosition(centerLon, centerLat, b[0], b[1], height / 2),
+                box: {
+                    dimensions: new Cesium.Cartesian3(b[2], b[3], height),
+                    material: Cesium.Color.fromCssColorString(idx % 2 ? '#8b9a9f' : '#b7c1c7').withAlpha(0.82),
+                    outline: true,
+                    outlineColor: Cesium.Color.WHITE.withAlpha(0.12)
+                }
+            });
+        });
+    }
+
+    function addDemoWaterAndGreen(centerLon, centerLat) {
+        addPresentationEntity({
+            polygon: {
+                hierarchy: [
+                    offsetPosition(centerLon, centerLat, -420, -220, 1),
+                    offsetPosition(centerLon, centerLat, -210, -130, 1),
+                    offsetPosition(centerLon, centerLat, -155, 130, 1),
+                    offsetPosition(centerLon, centerLat, -470, 95, 1)
+                ],
+                material: Cesium.Color.fromCssColorString('#2aa7c9').withAlpha(0.28),
+                outline: true,
+                outlineColor: Cesium.Color.CYAN.withAlpha(0.45)
+            }
+        });
+        addPresentationEntity({
+            polygon: {
+                hierarchy: [
+                    offsetPosition(centerLon, centerLat, 160, -480, 1),
+                    offsetPosition(centerLon, centerLat, 520, -360, 1),
+                    offsetPosition(centerLon, centerLat, 470, -80, 1),
+                    offsetPosition(centerLon, centerLat, 110, -170, 1)
+                ],
+                material: Cesium.Color.fromCssColorString('#5f9d55').withAlpha(0.45),
+                outline: true,
+                outlineColor: Cesium.Color.WHITE.withAlpha(0.22)
+            }
+        });
+    }
+
+    function addPresentationEntity(options) {
+        const entity = state.viewer.entities.add(options);
+        state.presentationEntities.push(entity);
+        return entity;
     }
 
     function onMapClick(movement) {
@@ -1017,6 +1297,25 @@
             return null;
         }
         return Cesium.Cartographic.fromCartesian(cartesian);
+    }
+
+    function offsetPosition(lon, lat, eastMeters, northMeters, heightMeters) {
+        const origin = Cesium.Cartesian3.fromDegrees(Number(lon), Number(lat), 0);
+        const transform = Cesium.Transforms.eastNorthUpToFixedFrame(origin);
+        const local = new Cesium.Cartesian3(Number(eastMeters), Number(northMeters), Number(heightMeters || 0));
+        return Cesium.Matrix4.multiplyByPoint(transform, local, new Cesium.Cartesian3());
+    }
+
+    function wrapRange(value, min, max) {
+        const size = max - min;
+        let wrapped = value;
+        while (wrapped > max) {
+            wrapped -= size;
+        }
+        while (wrapped < min) {
+            wrapped += size;
+        }
+        return wrapped;
     }
 
     function findById(items, key, id) {
