@@ -203,6 +203,15 @@ $cesiumVersion = htmlspecialchars((string)$config['cesium_version'], ENT_QUOTES,
                     <input id="buildingLimit" class="form-control form-control-sm" type="number" min="1" max="1200" step="50" value="350">
                 </div>
             </div>
+            <label class="form-label mt-2" for="buildingStyleSelect">貼皮樣式</label>
+            <select id="buildingStyleSelect" class="form-select form-select-sm">
+                <option value="height" selected>依高度分色</option>
+                <option value="white">白膜量體</option>
+                <option value="residential">住宅牆面</option>
+                <option value="glass">玻璃帷幕</option>
+                <option value="concrete">混凝土格線</option>
+                <option value="mixed">混合街廓</option>
+            </select>
             <div class="button-row mt-3">
                 <button id="btnLoadBuildings" class="btn btn-sm btn-success" type="button">
                     <i data-lucide="building-2"></i><span>套目前視角</span>

@@ -33,6 +33,7 @@
         sceneEntities: new Map(),
         externalBuildings: [],
         externalBuildingEntities: [],
+        externalBuildingRenderedCount: 0,
         previewEntities: [],
         drawingPoints: [],
         drawingEntity: null,
@@ -178,6 +179,7 @@
         $('#btnClearSceneDraft').on('click', clearSceneDraft);
         $('#btnLoadBuildings').on('click', loadNewTaipeiBuildings);
         $('#btnClearBuildings').on('click', clearExternalBuildings);
+        $('#buildingStyleSelect').on('change', refreshExternalBuildingStyle);
         $('#btnPreviewScatter').on('click', previewScatter);
         $('#btnCommitScatter').on('click', commitScatter);
         $('#btnClearScatter').on('click', clearScatterDraft);
@@ -492,7 +494,7 @@
             renderExternalBuildings();
             updateCountBadge();
             const title = resp.WMS_INFO && resp.WMS_INFO.title ? resp.WMS_INFO.title : buildingSourceMeta.name;
-            $('#buildingMeta').text(title + '：' + state.externalBuildings.length + ' 棟 / ' + round(center.lon, 5) + ', ' + round(center.lat, 5));
+            $('#buildingMeta').text(title + '：' + state.externalBuildings.length + ' 棟 / ' + buildingStyleLabel() + ' / ' + round(center.lon, 5) + ', ' + round(center.lat, 5));
             window.dialogMyBoxOn('已套用 ' + state.externalBuildings.length + ' 棟新北建物。', '新北建物', 'success');
             return resp;
         });
@@ -531,7 +533,7 @@
     function renderExternalBuildings() {
         clearExternalBuildingEntities();
         let rendered = 0;
-        state.externalBuildings.forEach(function (building) {
+        state.externalBuildings.forEach(function (building, index) {
             const hierarchies = parseWktPolygonHierarchies(building.wkt);
             const height = Math.max(1, Number(building.height_m || 3.5));
             hierarchies.forEach(function (hierarchy) {
@@ -541,7 +543,7 @@
                         hierarchy: hierarchy,
                         height: 0,
                         extrudedHeight: height,
-                        material: buildingHeightColor(height),
+                        material: buildingMaterial(building, height, index),
                         outline: false,
                         closeTop: true,
                         closeBottom: true
@@ -555,7 +557,8 @@
                 rendered++;
             });
         });
-        $('#buildingMeta').text('已渲染 ' + rendered + ' 個建物面');
+        state.externalBuildingRenderedCount = rendered;
+        $('#buildingMeta').text('已渲染 ' + rendered + ' 個建物面 / ' + buildingStyleLabel());
     }
 
     function clearExternalBuildings() {
@@ -568,6 +571,89 @@
     function clearExternalBuildingEntities() {
         state.externalBuildingEntities.forEach(entity => state.viewer.entities.remove(entity));
         state.externalBuildingEntities = [];
+        state.externalBuildingRenderedCount = 0;
+    }
+
+    function refreshExternalBuildingStyle() {
+        if (!state.externalBuildings.length) {
+            $('#buildingMeta').text('尚未載入');
+            return;
+        }
+        renderExternalBuildings();
+        $('#buildingMeta').text('已切換貼皮：' + buildingStyleLabel() + ' / ' + state.externalBuildingRenderedCount + ' 個建物面');
+    }
+
+    function buildingMaterial(building, height, index) {
+        const style = $('#buildingStyleSelect').val() || 'height';
+        if (style === 'mixed') {
+            const bucket = stableBucket(String(building.ogc_fid || building.build_id || index), 4);
+            return [buildingResidentialMaterial, buildingGlassMaterial, buildingConcreteMaterial, buildingHeightColor][bucket](height);
+        }
+        if (style === 'white') {
+            return Cesium.Color.fromCssColorString('#f4f1e8').withAlpha(0.72);
+        }
+        if (style === 'residential') {
+            return buildingResidentialMaterial(height);
+        }
+        if (style === 'glass') {
+            return buildingGlassMaterial(height);
+        }
+        if (style === 'concrete') {
+            return buildingConcreteMaterial(height);
+        }
+        return buildingHeightColor(height);
+    }
+
+    function buildingResidentialMaterial(height) {
+        const alpha = height > 18 ? 0.78 : 0.72;
+        if (Cesium.CheckerboardMaterialProperty) {
+            return new Cesium.CheckerboardMaterialProperty({
+                evenColor: Cesium.Color.fromCssColorString('#eadfca').withAlpha(alpha),
+                oddColor: Cesium.Color.fromCssColorString('#b78362').withAlpha(alpha * 0.82),
+                repeat: new Cesium.Cartesian2(5, 9)
+            });
+        }
+        return Cesium.Color.fromCssColorString('#eadfca').withAlpha(alpha);
+    }
+
+    function buildingGlassMaterial(height) {
+        const alpha = height > 28 ? 0.72 : 0.62;
+        if (Cesium.StripeMaterialProperty && Cesium.StripeOrientation) {
+            return new Cesium.StripeMaterialProperty({
+                evenColor: Cesium.Color.fromCssColorString('#9cc7da').withAlpha(alpha),
+                oddColor: Cesium.Color.fromCssColorString('#24465a').withAlpha(alpha),
+                repeat: 18,
+                orientation: Cesium.StripeOrientation.VERTICAL
+            });
+        }
+        return Cesium.Color.fromCssColorString('#4f8ba6').withAlpha(alpha);
+    }
+
+    function buildingConcreteMaterial(height) {
+        const alpha = height > 20 ? 0.78 : 0.68;
+        if (Cesium.GridMaterialProperty) {
+            return new Cesium.GridMaterialProperty({
+                color: Cesium.Color.fromCssColorString('#c5c0b5').withAlpha(alpha),
+                cellAlpha: 0.18,
+                lineCount: new Cesium.Cartesian2(7, 10),
+                lineThickness: new Cesium.Cartesian2(1.0, 1.0),
+                lineOffset: new Cesium.Cartesian2(0.0, 0.0)
+            });
+        }
+        return Cesium.Color.fromCssColorString('#b9b5aa').withAlpha(alpha);
+    }
+
+    function buildingStyleLabel() {
+        const $option = $('#buildingStyleSelect option:selected');
+        return $option.length ? $option.text() : '依高度分色';
+    }
+
+    function stableBucket(seed, size) {
+        let hash = 0;
+        for (let i = 0; i < seed.length; i++) {
+            hash = ((hash << 5) - hash + seed.charCodeAt(i)) | 0;
+        }
+        return Math.abs(hash) % Math.max(1, size);
     }
 
     function buildingHeightColor(height) {
