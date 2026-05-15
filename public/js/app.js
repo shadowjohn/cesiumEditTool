@@ -31,6 +31,9 @@
         trees: [
             { id: 35, name: '簡約樹1', scale: 3.5, minimumPixelSize: 18 },
             { id: 36, name: '簡約樹2', scale: 3.9, minimumPixelSize: 18 }
+        ],
+        people: [
+            { id: 19, name: '橋面行人', scale: 1.15, minimumPixelSize: 22, lift: 24.5, headingOffsetDeg: 0, color: '#fbbf24' }
         ]
     };
     const state = {
@@ -744,11 +747,14 @@
         const centerLat = Number(project.center_lat || project.centerLat || boot.defaultProject.center_lat);
         addDemoCloudDeck(centerLon, centerLat);
         addDemoSkyline(centerLon, centerLat);
+        addDemoWaterAndGreen(centerLon, centerLat);
         addDemoRoadSystem(centerLon, centerLat);
+        addDanjiangBridgeStructure(centerLon, centerLat);
         addDemoRoadsideTrees(centerLon, centerLat);
         addDemoTraffic(centerLon, centerLat);
+        addDemoPedestrians(centerLon, centerLat);
+        addDemoRiverTraffic(centerLon, centerLat);
         addDemoSign(centerLon, centerLat);
-        addDemoWaterAndGreen(centerLon, centerLat);
     }
 
     function clearPresentationLayer() {
@@ -855,6 +861,123 @@
                     height: 13,
                     material: Cesium.Color.fromCssColorString('#4d7444').withAlpha(0.86)
                 }
+            });
+        });
+    }
+
+    function addDanjiangBridgeStructure(centerLon, centerLat) {
+        const steel = Cesium.Color.fromCssColorString('#dbe5ea').withAlpha(0.96);
+        const steelDark = Cesium.Color.fromCssColorString('#6d7a82').withAlpha(0.98);
+        const cable = Cesium.Color.fromCssColorString('#f8fafc').withAlpha(0.86);
+        const glassRail = Cesium.Color.fromCssColorString('#c7f3ff').withAlpha(0.36);
+        const deckLine = [
+            [-26, -1180], [-14, -520], [2, 120], [18, 780], [34, 1480]
+        ];
+
+        addPresentationEntity({
+            corridor: {
+                positions: deckLine.map(p => offsetPosition(centerLon, centerLat, p[0], p[1], 8)),
+                width: 238,
+                cornerType: Cesium.CornerType.ROUNDED,
+                height: 8,
+                material: Cesium.Color.fromCssColorString('#7b868d').withAlpha(0.5)
+            }
+        });
+
+        [-122, 122].forEach(function (edge) {
+            addPresentationEntity({
+                polyline: {
+                    positions: deckLine.map(p => offsetPosition(centerLon, centerLat, p[0] + edge, p[1], 30)),
+                    width: 6,
+                    material: glassRail,
+                    depthFailMaterial: glassRail
+                }
+            });
+            addPresentationEntity({
+                polyline: {
+                    positions: deckLine.map(p => offsetPosition(centerLon, centerLat, p[0] + edge, p[1], 40)),
+                    width: 4,
+                    material: steel,
+                    depthFailMaterial: steel
+                }
+            });
+        });
+
+        [-96, 96].forEach(function (walkway) {
+            addPresentationEntity({
+                corridor: {
+                    positions: deckLine.map(p => offsetPosition(centerLon, centerLat, p[0] + walkway, p[1], 17)),
+                    width: 16,
+                    height: 17,
+                    material: Cesium.Color.fromCssColorString('#b9c6cb').withAlpha(0.72)
+                }
+            });
+        });
+
+        [-360, 330].forEach(function (towerNorth, towerIdx) {
+            const towerEast = towerIdx === 0 ? -46 : 46;
+            addBridgeTower(centerLon, centerLat, towerEast, towerNorth, steel, steelDark, cable);
+        });
+
+        [-860, -610, -160, 90, 560, 820, 1120].forEach(function (north) {
+            addPresentationEntity({
+                polyline: {
+                    positions: [
+                        offsetPosition(centerLon, centerLat, -132 + north * 0.018, north, 14),
+                        offsetPosition(centerLon, centerLat, 132 + north * 0.018, north, 14)
+                    ],
+                    width: 3,
+                    material: steelDark.withAlpha(0.58),
+                    depthFailMaterial: steelDark.withAlpha(0.58)
+                }
+            });
+        });
+    }
+
+    function addBridgeTower(centerLon, centerLat, towerEast, towerNorth, steel, steelDark, cable) {
+        const topHeight = 225;
+        [-28, 28].forEach(function (legOffset) {
+            const legPosition = offsetPosition(centerLon, centerLat, towerEast + legOffset, towerNorth, 112);
+            addPresentationEntity({
+                position: legPosition,
+                box: {
+                    dimensions: new Cesium.Cartesian3(15, 26, 205),
+                    material: steel,
+                    outline: true,
+                    outlineColor: Cesium.Color.WHITE.withAlpha(0.22)
+                }
+            });
+        });
+
+        [
+            { height: 92, width: 84 },
+            { height: 170, width: 104 },
+            { height: 218, width: 74 }
+        ].forEach(function (beam) {
+            addPresentationEntity({
+                position: offsetPosition(centerLon, centerLat, towerEast, towerNorth, beam.height),
+                box: {
+                    dimensions: new Cesium.Cartesian3(beam.width, 18, 12),
+                    material: steelDark,
+                    outline: true,
+                    outlineColor: Cesium.Color.WHITE.withAlpha(0.16)
+                }
+            });
+        });
+
+        const anchorNorths = [towerNorth - 390, towerNorth - 260, towerNorth - 130, towerNorth + 130, towerNorth + 260, towerNorth + 390];
+        [-112, -72, 72, 112].forEach(function (anchorEast) {
+            anchorNorths.forEach(function (anchorNorth, idx) {
+                const top = offsetPosition(centerLon, centerLat, towerEast + (anchorEast < 0 ? -28 : 28), towerNorth, topHeight - idx * 4);
+                const deck = offsetPosition(centerLon, centerLat, anchorEast + anchorNorth * 0.018, anchorNorth, 31);
+                addPresentationEntity({
+                    polyline: {
+                        positions: [top, deck],
+                        width: idx % 2 === 0 ? 3 : 2,
+                        material: cable,
+                        depthFailMaterial: cable.withAlpha(0.58)
+                    }
+                });
             });
         });
     }
@@ -970,6 +1093,147 @@
         return (direction > 0 ? 0 : Math.PI) + Cesium.Math.toRadians(Number(asset.headingOffsetDeg || 0));
     }
 
+    function addDemoPedestrians(centerLon, centerLat) {
+        const asset = presentationModelAssets.people[0];
+        const walkwayOffsets = [-108, 108];
+        for (let i = 0; i < 10; i++) {
+            const walkwayOffset = walkwayOffsets[i % walkwayOffsets.length];
+            const direction = walkwayOffset < 0 ? 1 : -1;
+            const speed = 1.45 + (i % 4) * 0.32;
+            const start = -1040 + i * 245;
+            const initialNorth = wrapRange(start, -1120, 1450);
+            const initial = pedestrianPosition(centerLon, centerLat, walkwayOffset, initialNorth, asset.lift);
+            const color = Cesium.Color.fromCssColorString(i % 2 ? '#60a5fa' : asset.color).withAlpha(0.95);
+            const entity = addPresentationEntity({
+                name: asset.name + ' #' + (i + 1),
+                position: initial,
+                orientation: Cesium.Transforms.headingPitchRollQuaternion(
+                    initial,
+                    new Cesium.HeadingPitchRoll(trafficHeading(direction, asset), 0, 0)
+                ),
+                model: {
+                    uri: modelAssetUri(asset.id),
+                    scale: asset.scale,
+                    minimumPixelSize: asset.minimumPixelSize,
+                    maximumScale: 46,
+                    runAnimations: true,
+                    shadows: Cesium.ShadowMode.DISABLED,
+                    color: color,
+                    colorBlendMode: Cesium.ColorBlendMode.MIX,
+                    colorBlendAmount: 0.24,
+                    silhouetteColor: Cesium.Color.WHITE.withAlpha(0.32),
+                    silhouetteSize: 0.55,
+                    heightReference: Cesium.HeightReference.NONE
+                }
+            });
+            const cb = function (clock) {
+                const seconds = Cesium.JulianDate.secondsDifference(clock.currentTime, clock.startTime);
+                const north = wrapRange(start + seconds * speed * direction, -1120, 1450);
+                const current = pedestrianPosition(centerLon, centerLat, walkwayOffset, north, asset.lift);
+                const sway = Math.sin(seconds * 5.4 + i) * 0.045;
+                setEntityPosition(entity, current);
+                setEntityOrientation(entity, Cesium.Transforms.headingPitchRollQuaternion(
+                    current,
+                    new Cesium.HeadingPitchRoll(trafficHeading(direction, asset), 0, sway)
+                ));
+            };
+            state.viewer.clock.onTick.addEventListener(cb);
+            state.trafficCallbacks.push(cb);
+        }
+    }
+
+    function pedestrianPosition(centerLon, centerLat, walkwayOffset, north, lift) {
+        return offsetPosition(centerLon, centerLat, walkwayOffset + north * 0.018, north, lift || 24);
+    }
+
+    function addDemoRiverTraffic(centerLon, centerLat) {
+        const boats = [
+            { north: -650, start: -760, direction: 1, speed: 18, color: '#f8fafc', wake: '#dff7ff' },
+            { north: -250, start: 720, direction: -1, speed: 15, color: '#f97316', wake: '#fde68a' },
+            { north: 180, start: -920, direction: 1, speed: 12, color: '#38bdf8', wake: '#bae6fd' },
+            { north: 610, start: 840, direction: -1, speed: 10, color: '#e5e7eb', wake: '#dbeafe' }
+        ];
+        boats.forEach(function (boat, idx) {
+            const initialEast = wrapRange(boat.start, -980, 980);
+            const position = boatPosition(centerLon, centerLat, initialEast, boat.north, 7);
+            const boatColor = Cesium.Color.fromCssColorString(boat.color).withAlpha(0.96);
+            const wakeColor = Cesium.Color.fromCssColorString(boat.wake).withAlpha(0.52);
+            const wake = addPresentationEntity({
+                polyline: {
+                    positions: boatWakePositions(centerLon, centerLat, initialEast, boat.north, boat.direction),
+                    width: 8,
+                    material: new Cesium.PolylineGlowMaterialProperty({
+                        glowPower: 0.18,
+                        taperPower: 0.78,
+                        color: wakeColor
+                    }),
+                    depthFailMaterial: wakeColor.withAlpha(0.34)
+                }
+            });
+            const hull = addPresentationEntity({
+                name: '淡水河船流 #' + (idx + 1),
+                position: position,
+                orientation: Cesium.Transforms.headingPitchRollQuaternion(
+                    position,
+                    new Cesium.HeadingPitchRoll(boat.direction > 0 ? Cesium.Math.toRadians(90) : Cesium.Math.toRadians(-90), 0, 0)
+                ),
+                box: {
+                    dimensions: new Cesium.Cartesian3(34, 10, 5),
+                    material: boatColor,
+                    outline: true,
+                    outlineColor: Cesium.Color.WHITE.withAlpha(0.34)
+                }
+            });
+            const cabinInitial = boatPosition(centerLon, centerLat, initialEast - boat.direction * 4, boat.north, 12);
+            const cabin = addPresentationEntity({
+                position: cabinInitial,
+                orientation: Cesium.Transforms.headingPitchRollQuaternion(
+                    cabinInitial,
+                    new Cesium.HeadingPitchRoll(boat.direction > 0 ? Cesium.Math.toRadians(90) : Cesium.Math.toRadians(-90), 0, 0)
+                ),
+                box: {
+                    dimensions: new Cesium.Cartesian3(13, 8, 7),
+                    material: Cesium.Color.WHITE.withAlpha(0.92),
+                    outline: true,
+                    outlineColor: boatColor.withAlpha(0.42)
+                }
+            });
+            const cb = function (clock) {
+                const seconds = Cesium.JulianDate.secondsDifference(clock.currentTime, clock.startTime);
+                const east = wrapRange(boat.start + seconds * boat.speed * boat.direction, -980, 980);
+                const current = boatPosition(centerLon, centerLat, east, boat.north, 7);
+                const heading = boat.direction > 0 ? Cesium.Math.toRadians(90) : Cesium.Math.toRadians(-90);
+                const roll = Math.sin(seconds * 1.2 + idx) * 0.025;
+                setEntityPosition(hull, current);
+                setEntityOrientation(hull, Cesium.Transforms.headingPitchRollQuaternion(
+                    current,
+                    new Cesium.HeadingPitchRoll(heading, 0, roll)
+                ));
+                const cabinPosition = boatPosition(centerLon, centerLat, east - boat.direction * 4, boat.north, 12);
+                setEntityPosition(cabin, cabinPosition);
+                setEntityOrientation(cabin, Cesium.Transforms.headingPitchRollQuaternion(
+                    cabinPosition,
+                    new Cesium.HeadingPitchRoll(heading, 0, roll)
+                ));
+                setPolylinePositions(wake, boatWakePositions(centerLon, centerLat, east, boat.north, boat.direction));
+            };
+            state.viewer.clock.onTick.addEventListener(cb);
+            state.trafficCallbacks.push(cb);
+        });
+    }
+
+    function boatPosition(centerLon, centerLat, east, north, lift) {
+        return offsetPosition(centerLon, centerLat, east, north, lift || 6);
+    }
+
+    function boatWakePositions(centerLon, centerLat, east, north, direction) {
+        return [
+            boatPosition(centerLon, centerLat, east - direction * 92, north - 8, 5.6),
+            boatPosition(centerLon, centerLat, east - direction * 42, north - 3, 5.8),
+            boatPosition(centerLon, centerLat, east, north, 6)
+        ];
+    }
+
     function setEntityPosition(entity, position) {
         if (entity.position && typeof entity.position.setValue === 'function') {
             entity.position.setValue(position);
@@ -1010,7 +1274,7 @@
         addPresentationEntity({
             position: offsetPosition(centerLon, centerLat, 0, gantryNorth, 88),
             billboard: {
-                image: signSpriteDataUri('Danjiang Rd'),
+                image: signSpriteDataUri('淡江大橋'),
                 width: 360,
                 height: 60,
                 horizontalOrigin: Cesium.HorizontalOrigin.CENTER,
