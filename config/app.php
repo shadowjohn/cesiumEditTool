@@ -19,8 +19,8 @@ return [
         'center_height' => 420.0,
         'camera' => [
             'heading' => 0.0,
-            'pitch' => -45.0,
-            'range' => 1800.0,
+            'pitch' => -90.0,
+            'range' => 12000.0,
         ],
     ],
 ];

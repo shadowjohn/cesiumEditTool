@@ -244,10 +244,11 @@ function app_coord_from_input(PDO $pdo, array $row): ?array
     if ($epsg === 3826) {
         $stmt = $pdo->prepare("
             SELECT
-                X(Transform(MakePoint(:x, :y, 3826), 4326)) AS lon,
-                Y(Transform(MakePoint(:x, :y, 3826), 4326)) AS lat
+                X(Transform(GeomFromText(:wkt, 3826), 4326)) AS lon,
+                Y(Transform(GeomFromText(:wkt, 3826), 4326)) AS lat
         ");
-        $stmt->execute([':x' => $x, ':y' => $y]);
+        // PDO SQLite 會把 execute(array) 的數值參數綁成字串，MakePoint 在部分 SpatiaLite 組合會回 0；WKT 最穩。
+        $stmt->execute([':wkt' => 'POINT(' . $x . ' ' . $y . ')']);
         $coord = $stmt->fetch();
         if ($coord && app_valid_lon_lat((float)$coord['lon'], (float)$coord['lat'])) {
             return ['lon' => (float)$coord['lon'], 'lat' => (float)$coord['lat'], 'epsg' => 3826];

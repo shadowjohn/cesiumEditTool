@@ -1,0 +1,245 @@
+:root {
+    --panel-bg: rgba(24, 27, 25, 0.92);
+    --panel-border: rgba(255, 255, 255, 0.14);
+    --text-main: #f3f6f1;
+    --text-muted: #b7c0b8;
+    --accent: #2fbf71;
+    --accent-2: #26b8c7;
+    --danger: #ff6b6b;
+}
+
+html,
+body,
+#appShell,
+#cesiumContainer {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+    font-family: "Segoe UI", "Microsoft JhengHei", Arial, sans-serif;
+}
+
+body {
+    background: #111411;
+    color: var(--text-main);
+}
+
+#appShell {
+    position: relative;
+}
+
+#cesiumContainer {
+    position: absolute;
+    inset: 0;
+}
+
+#toolRail {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    z-index: 10;
+    display: grid;
+    gap: 8px;
+    padding: 8px;
+    border: 1px solid var(--panel-border);
+    border-radius: 8px;
+    background: var(--panel-bg);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+}
+
+.tool-button {
+    width: 40px;
+    height: 40px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--text-main);
+}
+
+.tool-button:hover,
+.tool-button.active {
+    border-color: rgba(47, 191, 113, 0.8);
+    background: rgba(47, 191, 113, 0.2);
+    color: #ffffff;
+}
+
+.tool-button svg,
+.btn svg {
+    width: 17px;
+    height: 17px;
+    stroke-width: 2;
+}
+
+#rightPanel {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    bottom: 48px;
+    z-index: 10;
+    width: min(360px, calc(100vw - 88px));
+    overflow: auto;
+    border: 1px solid var(--panel-border);
+    border-radius: 8px;
+    background: var(--panel-bg);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+}
+
+.panel-header {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 14px 12px;
+    border-bottom: 1px solid var(--panel-border);
+    background: rgba(24, 27, 25, 0.98);
+}
+
+.app-title {
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+.app-subtitle,
+.mini-meta {
+    color: var(--text-muted);
+    font-size: 12px;
+}
+
+.count-badge {
+    min-width: 34px;
+    padding: 4px 8px;
+    border-radius: 999px;
+    background: rgba(38, 184, 199, 0.2);
+    color: #d8fbff;
+    text-align: center;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.panel-section {
+    padding: 14px;
+    border-bottom: 1px solid var(--panel-border);
+}
+
+.section-title {
+    margin-bottom: 10px;
+    font-size: 13px;
+    font-weight: 700;
+    color: #ffffff;
+}
+
+.form-label {
+    margin-bottom: 4px;
+    color: var(--text-muted);
+    font-size: 12px;
+}
+
+.form-control,
+.form-select {
+    border-color: rgba(255, 255, 255, 0.16);
+    background-color: rgba(255, 255, 255, 0.08);
+    color: var(--text-main);
+}
+
+.form-control:focus,
+.form-select:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 0.2rem rgba(47, 191, 113, 0.18);
+    background-color: rgba(255, 255, 255, 0.11);
+    color: #ffffff;
+}
+
+.form-select option {
+    color: #1f241f;
+}
+
+.field-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.button-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+
+.button-row .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.export-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+}
+
+#statusBar {
+    position: absolute;
+    left: 16px;
+    right: 16px;
+    bottom: 12px;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 28px;
+    padding: 4px 10px;
+    border: 1px solid var(--panel-border);
+    border-radius: 8px;
+    background: var(--panel-bg);
+    color: var(--text-muted);
+    font-size: 12px;
+}
+
+#statusBar span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#modeLabel {
+    color: #ffffff;
+    font-weight: 700;
+}
+
+.toast {
+    --bs-toast-bg: rgba(24, 27, 25, 0.96);
+    --bs-toast-color: var(--text-main);
+    --bs-toast-border-color: var(--panel-border);
+}
+
+.cesium-viewer-bottom,
+.cesium-viewer-toolbar {
+    display: none !important;
+}
+
+@media (max-width: 720px) {
+    #rightPanel {
+        top: auto;
+        left: 16px;
+        right: 16px;
+        bottom: 54px;
+        width: auto;
+        max-height: 52vh;
+    }
+
+    #toolRail {
+        grid-auto-flow: column;
+        grid-template-columns: none;
+    }
+
+    .field-grid {
+        grid-template-columns: 1fr;
+    }
+}
