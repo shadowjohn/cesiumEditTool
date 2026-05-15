@@ -21,8 +21,14 @@ http://127.0.0.1:8026/
 
 - 淡江大橋示範專案，預設中心 `121.4174, 25.1737`。
 - SpatiaLite schema：project、version、layer、asset、tree、scatter、annotation 預留。
-- CesiumJS Web 編輯器：選取、點樹、畫散佈區、CSV 匯入、GeoJSON/CSV/Manifest 匯出。
+- CesiumJS Web 編輯器：選取、點樹、畫散佈區、放置場景元件、CSV 匯入、GeoJSON/CSV/Manifest 匯出。
 - 樹點資料存 SQLite，geometry 使用 EPSG:4326 Point。
+- 場景元件支援：
+  - 建物量體：點位 + box 尺寸。
+  - 水面：面狀或點狀水面範圍。
+  - 道路/步道：線狀 corridor。
+  - 地表貼皮：面狀 polygon。
+  - 設施物件：點狀 symbol，後續可替換 glTF/ion asset。
 - CSV 匯入支援：
   - `lon,lat`
   - `x,y,epsg`，目前保證 `4326`、`3826`
@@ -36,6 +42,7 @@ api/health.php
 api/projects.php
 api/assets.php
 api/trees.php
+api/scene_items.php
 api/import_csv.php
 api/scatter.php
 api/export.php

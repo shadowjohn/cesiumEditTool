@@ -63,6 +63,36 @@ try {
         throw new RuntimeException('EPSG:3826 轉換結果超出台灣合理範圍。');
     }
 
+    $stmt = $pdo->prepare("
+        INSERT INTO scene_items
+            (project_id, version_id, layer_id, asset_id, item_type, geometry_type, name, lon, lat,
+             height_m, width_m, length_m, rotation_deg, color, opacity, source, properties_json,
+             created_at, updated_at, geom)
+        SELECT
+            :project_id, :version_id, l.layer_id, a.asset_id, 'building', 'POINT', 'smoke-test-building',
+            121.4174, 25.1737, 12, 20, 24, 0, '#d9d0bd', 0.8, 'smoke_test', '{}',
+            :created_at, :updated_at, GeomFromText('POINT(121.4174 25.1737)', 4326)
+        FROM layers l
+        JOIN assets a ON a.project_id = l.project_id AND a.kind = 'building'
+        WHERE l.project_id = :project_id_lookup
+          AND l.layer_type = 'building'
+        LIMIT 1
+    ");
+    $stmt->execute([
+        ':project_id' => $projectId,
+        ':version_id' => $versionId,
+        ':created_at' => $now,
+        ':updated_at' => $now,
+        ':project_id_lookup' => $projectId,
+    ]);
+    $itemId = (int)$pdo->lastInsertId();
+    if ($itemId <= 0 || app_scene_item_by_id($pdo, $itemId) === null) {
+        throw new RuntimeException('場景元件新增/查詢失敗。');
+    }
+
+    $stmt = $pdo->prepare('DELETE FROM scene_items WHERE item_id = :item_id');
+    $stmt->execute([':item_id' => $itemId]);
+
     $stmt = $pdo->prepare('DELETE FROM tree_instances WHERE tree_id = :tree_id');
     $stmt->execute([':tree_id' => $treeId]);
     $pdo->commit();
@@ -74,6 +104,7 @@ try {
         'version_id' => $versionId,
         'bbox_count' => $bboxCount,
         'epsg3826_sample' => $coord,
+        'scene_item_smoke' => true,
     ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT) . PHP_EOL;
     exit(0);
 } catch (Throwable $e) {

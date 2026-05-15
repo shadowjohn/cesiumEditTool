@@ -42,6 +42,15 @@ $cesiumVersion = htmlspecialchars((string)$config['cesium_version'], ENT_QUOTES,
         <button class="tool-button" type="button" data-mode="draw-scatter" title="散佈區" data-testid="mode-draw-scatter">
             <i data-lucide="pentagon"></i>
         </button>
+        <button class="tool-button" type="button" data-mode="add-scene-point" title="放置元件" data-testid="mode-add-scene-point">
+            <i data-lucide="box"></i>
+        </button>
+        <button class="tool-button" type="button" data-mode="draw-scene-line" title="畫道路/線狀元件" data-testid="mode-draw-scene-line">
+            <i data-lucide="route"></i>
+        </button>
+        <button class="tool-button" type="button" data-mode="draw-scene-polygon" title="畫水面/貼皮" data-testid="mode-draw-scene-polygon">
+            <i data-lucide="shapes"></i>
+        </button>
         <button class="tool-button" type="button" id="btnZoomHome" title="回專案範圍" data-testid="zoom-home">
             <i data-lucide="locate-fixed"></i>
         </button>
@@ -104,6 +113,75 @@ $cesiumVersion = htmlspecialchars((string)$config['cesium_version'], ENT_QUOTES,
                     <i data-lucide="trash-2"></i><span>刪除</span>
                 </button>
             </div>
+        </section>
+
+        <section class="panel-section">
+            <div class="section-title">場景元件</div>
+            <input id="sceneItemId" type="hidden">
+            <div class="field-grid">
+                <div>
+                    <label class="form-label" for="sceneTypeSelect">類型</label>
+                    <select id="sceneTypeSelect" class="form-select form-select-sm">
+                        <option value="building">建物量體</option>
+                        <option value="water">水面</option>
+                        <option value="road">道路/步道</option>
+                        <option value="ground">地表貼皮</option>
+                        <option value="object">設施物件</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="form-label" for="sceneGeometryType">幾何</label>
+                    <select id="sceneGeometryType" class="form-select form-select-sm">
+                        <option value="POINT">點</option>
+                        <option value="LINESTRING">線</option>
+                        <option value="POLYGON">面</option>
+                    </select>
+                </div>
+            </div>
+            <label class="form-label mt-2" for="sceneLayerSelect">圖層</label>
+            <select id="sceneLayerSelect" class="form-select form-select-sm"></select>
+            <label class="form-label mt-2" for="sceneAssetSelect">資產</label>
+            <select id="sceneAssetSelect" class="form-select form-select-sm"></select>
+            <label class="form-label mt-2" for="sceneName">名稱</label>
+            <input id="sceneName" class="form-control form-control-sm" type="text" value="建物量體">
+            <div class="field-grid mt-2">
+                <div>
+                    <label class="form-label" for="sceneWidth">寬/線寬</label>
+                    <input id="sceneWidth" class="form-control form-control-sm" type="number" step="0.5" value="18">
+                </div>
+                <div>
+                    <label class="form-label" for="sceneLength">長</label>
+                    <input id="sceneLength" class="form-control form-control-sm" type="number" step="0.5" value="24">
+                </div>
+                <div>
+                    <label class="form-label" for="sceneHeight">高度</label>
+                    <input id="sceneHeight" class="form-control form-control-sm" type="number" step="0.5" value="12">
+                </div>
+                <div>
+                    <label class="form-label" for="sceneRotation">旋轉</label>
+                    <input id="sceneRotation" class="form-control form-control-sm" type="number" step="1" value="0">
+                </div>
+                <div>
+                    <label class="form-label" for="sceneColor">色彩</label>
+                    <input id="sceneColor" class="form-control form-control-sm form-control-color" type="color" value="#d9d0bd">
+                </div>
+                <div>
+                    <label class="form-label" for="sceneOpacity">透明</label>
+                    <input id="sceneOpacity" class="form-control form-control-sm" type="number" min="0.05" max="1" step="0.05" value="0.75">
+                </div>
+            </div>
+            <div class="button-row mt-3">
+                <button id="btnSaveSceneItem" class="btn btn-sm btn-success" type="button">
+                    <i data-lucide="save"></i><span>儲存元件</span>
+                </button>
+                <button id="btnDeleteSceneItem" class="btn btn-sm btn-outline-danger" type="button">
+                    <i data-lucide="trash-2"></i>
+                </button>
+                <button id="btnClearSceneDraft" class="btn btn-sm btn-outline-light" type="button">
+                    <i data-lucide="eraser"></i>
+                </button>
+            </div>
+            <div id="sceneDraftMeta" class="mini-meta mt-2">點：直接放置；線/面：點選地圖後按儲存元件</div>
         </section>
 
         <section class="panel-section">

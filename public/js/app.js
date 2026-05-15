@@ -4,6 +4,13 @@
 
     const boot = window.CesiumEditBoot || {};
     const apiBase = boot.apiBase || 'api';
+    const sceneTypeMeta = {
+        building: { label: '建物量體', geometry: 'POINT', color: '#d9d0bd', opacity: 0.82, width: 28, length: 22, height: 18 },
+        water: { label: '水面', geometry: 'POLYGON', color: '#2aa7c9', opacity: 0.45, width: 40, length: 40, height: 0 },
+        road: { label: '道路/步道', geometry: 'LINESTRING', color: '#656a6d', opacity: 0.78, width: 8, length: 10, height: 0 },
+        ground: { label: '地表貼皮', geometry: 'POLYGON', color: '#74a05f', opacity: 0.55, width: 40, length: 40, height: 0 },
+        object: { label: '設施物件', geometry: 'POINT', color: '#e3b44b', opacity: 0.9, width: 8, length: 8, height: 3 }
+    };
     const state = {
         viewer: null,
         mode: 'select',
@@ -12,11 +19,16 @@
         layers: [],
         assets: [],
         trees: [],
+        sceneItems: [],
         treeEntities: new Map(),
+        sceneEntities: new Map(),
         previewEntities: [],
         drawingPoints: [],
         drawingEntity: null,
+        sceneDraftPoints: [],
+        sceneDraftEntity: null,
         selectedTreeId: null,
+        selectedSceneItemId: null,
         tileReady: false
     };
 
@@ -125,12 +137,23 @@
             const versionId = Number($(this).val());
             state.version = findById(state.versions, 'version_id', versionId);
             updateExportLinks();
-            loadTrees();
+            $.when(loadTrees(), loadSceneItems());
         });
         $('#layerSelect').on('change', syncSelectedTreeDefaults);
         $('#assetSelect').on('change', syncSelectedTreeDefaults);
         $('#btnSaveTree').on('click', saveSelectedTree);
         $('#btnDeleteTree').on('click', deleteSelectedTree);
+        $('#sceneTypeSelect').on('change', function () {
+            clearSceneSelection();
+            syncSceneTypeDefaults();
+        });
+        $('#sceneGeometryType').on('change', function () {
+            clearSceneDraft();
+        });
+        $('#sceneAssetSelect').on('change', syncSceneAssetDefaults);
+        $('#btnSaveSceneItem').on('click', saveSceneItem);
+        $('#btnDeleteSceneItem').on('click', deleteSceneItem);
+        $('#btnClearSceneDraft').on('click', clearSceneDraft);
         $('#btnPreviewScatter').on('click', previewScatter);
         $('#btnCommitScatter').on('click', commitScatter);
         $('#btnClearScatter').on('click', clearScatterDraft);
@@ -154,8 +177,11 @@
             .then(function (resp) {
                 state.assets = resp.items || [];
                 fillAssetSelect();
+                fillSceneLayerSelect();
+                fillSceneAssetSelect();
+                syncSceneTypeDefaults();
                 updateExportLinks();
-                return loadTrees();
+                return $.when(loadTrees(), loadSceneItems());
             })
             .catch(function () {
                 $('#projectName').text('尚未初始化');
@@ -174,7 +200,23 @@
         }, { method: 'GET' }).then(function (resp) {
             state.trees = resp.items || [];
             renderTrees();
-            $('#treeCountBadge').text(state.trees.length);
+            updateCountBadge();
+            return resp;
+        });
+    }
+
+    function loadSceneItems() {
+        if (!state.project || !state.version) {
+            return $.Deferred().resolve().promise();
+        }
+        return window.myAjax_async_json(apiBase + '/scene_items.php', {
+            action: 'list',
+            project_id: state.project.project_id,
+            version_id: state.version.version_id
+        }, { method: 'GET' }).then(function (resp) {
+            state.sceneItems = resp.items || [];
+            renderSceneItems();
+            updateCountBadge();
             return resp;
         });
     }
@@ -216,10 +258,36 @@
             });
     }
 
+    function fillSceneLayerSelect() {
+        const itemType = $('#sceneTypeSelect').val() || 'building';
+        const $select = $('#sceneLayerSelect').empty();
+        const layers = state.layers.filter(l => Number(l.project_id) === Number(state.project.project_id) && l.layer_type === itemType);
+        const fallback = layers.length > 0 ? layers : state.layers.filter(l => Number(l.project_id) === Number(state.project.project_id) && l.layer_type !== 'annotations');
+        fallback.forEach(function (layer) {
+            $('<option>').val(layer.layer_id).text(layer.name).appendTo($select);
+        });
+    }
+
+    function fillSceneAssetSelect() {
+        const itemType = $('#sceneTypeSelect').val() || 'building';
+        const $select = $('#sceneAssetSelect').empty();
+        state.assets
+            .filter(a => a.kind === itemType && Number(a.is_active) === 1)
+            .forEach(function (asset) {
+                $('<option>').val(asset.asset_id).text(asset.name).appendTo($select);
+            });
+    }
+
     function renderTrees() {
         state.treeEntities.forEach(entity => state.viewer.entities.remove(entity));
         state.treeEntities.clear();
         state.trees.forEach(renderTree);
+    }
+
+    function renderSceneItems() {
+        state.sceneEntities.forEach(entity => state.viewer.entities.remove(entity));
+        state.sceneEntities.clear();
+        state.sceneItems.forEach(renderSceneItem);
     }
 
     function renderTree(tree) {
@@ -272,6 +340,96 @@
         state.treeEntities.set(Number(tree.tree_id), entity);
     }
 
+    function renderSceneItem(item) {
+        const geometry = parseJson(item.geometry_json, null);
+        if (!geometry) {
+            return;
+        }
+        const color = Cesium.Color.fromCssColorString(item.color || sceneTypeMeta[item.item_type]?.color || '#e3b44b')
+            .withAlpha(clamp(Number(item.opacity || 0.75), 0.05, 1));
+        const outline = Cesium.Color.WHITE.withAlpha(0.65);
+        const entityOptions = {
+            id: 'scene-' + item.item_id,
+            properties: {
+                itemId: Number(item.item_id)
+            }
+        };
+
+        if (item.geometry_type === 'POINT') {
+            const position = Cesium.Cartesian3.fromDegrees(Number(item.lon), Number(item.lat), Number(item.height_m || 0));
+            entityOptions.position = position;
+            if (item.item_type === 'building') {
+                const h = Math.max(1, Number(item.height_m || 12));
+                entityOptions.position = Cesium.Cartesian3.fromDegrees(Number(item.lon), Number(item.lat), h / 2);
+                entityOptions.box = {
+                    dimensions: new Cesium.Cartesian3(
+                        Math.max(1, Number(item.width_m || 20)),
+                        Math.max(1, Number(item.length_m || 20)),
+                        h
+                    ),
+                    material: color,
+                    outline: true,
+                    outlineColor: outline
+                };
+                entityOptions.orientation = Cesium.Transforms.headingPitchRollQuaternion(
+                    entityOptions.position,
+                    new Cesium.HeadingPitchRoll(Cesium.Math.toRadians(Number(item.rotation_deg || 0)), 0, 0)
+                );
+            } else if (item.item_type === 'water' || item.item_type === 'ground') {
+                entityOptions.ellipse = {
+                    semiMajorAxis: Math.max(1, Number(item.length_m || 30)) / 2,
+                    semiMinorAxis: Math.max(1, Number(item.width_m || 30)) / 2,
+                    material: color,
+                    outline: true,
+                    outlineColor: outline,
+                    height: Number(item.height_m || 0)
+                };
+            } else {
+                entityOptions.point = {
+                    pixelSize: clamp(Number(item.width_m || 8), 6, 26),
+                    color: color,
+                    outlineColor: outline,
+                    outlineWidth: 1,
+                    disableDepthTestDistance: Number.POSITIVE_INFINITY
+                };
+            }
+        } else if (item.geometry_type === 'LINESTRING') {
+            const positions = geometry.coordinates.map(p => Cesium.Cartesian3.fromDegrees(Number(p[0]), Number(p[1]), Number(item.height_m || 0)));
+            entityOptions.corridor = {
+                positions: positions,
+                width: Math.max(1, Number(item.width_m || 6)),
+                material: color,
+                outline: true,
+                outlineColor: outline,
+                height: Number(item.height_m || 0)
+            };
+        } else if (item.geometry_type === 'POLYGON') {
+            const ring = geometry.coordinates && geometry.coordinates[0] ? geometry.coordinates[0] : [];
+            const positions = ring.map(p => Cesium.Cartesian3.fromDegrees(Number(p[0]), Number(p[1]), Number(item.height_m || 0)));
+            entityOptions.polygon = {
+                hierarchy: positions,
+                material: color,
+                outline: true,
+                outlineColor: outline,
+                height: Number(item.height_m || 0)
+            };
+        }
+
+        entityOptions.label = {
+            text: item.name || sceneTypeMeta[item.item_type]?.label || '場景元件',
+            font: '12px "Microsoft JhengHei", sans-serif',
+            fillColor: Cesium.Color.WHITE,
+            outlineColor: Cesium.Color.BLACK.withAlpha(0.75),
+            outlineWidth: 2,
+            pixelOffset: new Cesium.Cartesian2(0, -18),
+            style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+            distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 1600)
+        };
+
+        const entity = state.viewer.entities.add(entityOptions);
+        state.sceneEntities.set(Number(item.item_id), entity);
+    }
+
     function modelUri(asset) {
         if (asset.source_type === 'ion') {
             return Cesium.IonResource.fromAssetId(Number(asset.source_ref));
@@ -300,10 +458,28 @@
             return;
         }
 
+        if (state.mode === 'add-scene-point') {
+            createScenePointAt(lon, lat, height);
+            return;
+        }
+
+        if (state.mode === 'draw-scene-line' || state.mode === 'draw-scene-polygon') {
+            const geometryType = state.mode === 'draw-scene-line' ? 'LINESTRING' : 'POLYGON';
+            $('#sceneGeometryType').val(geometryType);
+            state.sceneDraftPoints.push([round(lon, 7), round(lat, 7)]);
+            updateSceneDraftEntity();
+            $('#sceneDraftMeta').text(geometryType === 'LINESTRING' ? state.sceneDraftPoints.length + ' 點線段' : state.sceneDraftPoints.length + ' 點面');
+            return;
+        }
+
         const picked = state.viewer.scene.pick(movement.position);
-        const treeId = picked && picked.id && picked.id.properties ? picked.id.properties.treeId.getValue() : null;
+        const props = picked && picked.id && picked.id.properties ? picked.id.properties : null;
+        const treeId = props && props.treeId ? props.treeId.getValue() : null;
+        const itemId = props && props.itemId ? props.itemId.getValue() : null;
         if (treeId) {
             selectTree(Number(treeId));
+        } else if (itemId) {
+            selectSceneItem(Number(itemId));
         }
     }
 
@@ -337,7 +513,7 @@
             state.trees.push(resp.item);
             renderTree(resp.item);
             selectTree(Number(resp.tree_id));
-            $('#treeCountBadge').text(state.trees.length);
+            updateCountBadge();
             window.dialogMyBoxOn('樹點已建立', '完成', 'success');
         });
     }
@@ -408,9 +584,106 @@
             $('#treeName').val('');
             state.selectedTreeId = null;
             renderTrees();
-            $('#treeCountBadge').text(state.trees.length);
+            updateCountBadge();
             window.dialogMyBoxOn('樹點已刪除', '完成', 'success');
         });
+    }
+
+    function createScenePointAt(lon, lat, height) {
+        $('#sceneGeometryType').val('POINT');
+        const payload = scenePayload('create');
+        payload.lon = round(lon, 7);
+        payload.lat = round(lat, 7);
+        payload.height_m = Number($('#sceneHeight').val() || height || 0);
+        window.myAjax_async_json(apiBase + '/scene_items.php', payload).then(function (resp) {
+            state.sceneItems.push(resp.item);
+            renderSceneItem(resp.item);
+            selectSceneItem(Number(resp.item_id));
+            updateCountBadge();
+            window.dialogMyBoxOn('場景元件已建立', '完成', 'success');
+        });
+    }
+
+    function saveSceneItem() {
+        const itemId = Number($('#sceneItemId').val());
+        const hasDraft = state.sceneDraftPoints.length > 0 && $('#sceneGeometryType').val() !== 'POINT';
+        const payload = scenePayload(itemId && !hasDraft ? 'update' : 'create');
+        if (itemId && !hasDraft) {
+            payload.item_id = itemId;
+            const current = state.sceneItems.find(item => Number(item.item_id) === itemId);
+            addExistingGeometryToPayload(payload, current);
+        } else {
+            if ($('#sceneGeometryType').val() === 'POINT') {
+                window.dialogMyBoxOn('點狀元件請用地圖放置', '提醒', 'error');
+                return;
+            }
+            if (($('#sceneGeometryType').val() === 'LINESTRING' && state.sceneDraftPoints.length < 2)
+                || ($('#sceneGeometryType').val() === 'POLYGON' && state.sceneDraftPoints.length < 3)) {
+                window.dialogMyBoxOn('線至少 2 點，面至少 3 點。', '提醒', 'error');
+                return;
+            }
+            payload.coordinates = JSON.stringify(state.sceneDraftPoints);
+        }
+
+        window.myAjax_async_json(apiBase + '/scene_items.php', payload).then(function (resp) {
+            const idx = state.sceneItems.findIndex(item => Number(item.item_id) === Number(resp.item.item_id));
+            if (idx >= 0) {
+                state.sceneItems[idx] = resp.item;
+            } else {
+                state.sceneItems.push(resp.item);
+            }
+            clearSceneDraft();
+            renderSceneItems();
+            selectSceneItem(Number(resp.item.item_id));
+            updateCountBadge();
+            window.dialogMyBoxOn('場景元件已儲存', '完成', 'success');
+        });
+    }
+
+    function deleteSceneItem() {
+        const itemId = Number($('#sceneItemId').val());
+        if (!itemId) {
+            window.dialogMyBoxOn('尚未選取場景元件', '提醒', 'error');
+            return;
+        }
+        window.myAjax_async_json(apiBase + '/scene_items.php', {
+            action: 'delete',
+            item_id: itemId
+        }).then(function () {
+            state.sceneItems = state.sceneItems.filter(item => Number(item.item_id) !== itemId);
+            $('#sceneItemId').val('');
+            state.selectedSceneItemId = null;
+            renderSceneItems();
+            updateCountBadge();
+            window.dialogMyBoxOn('場景元件已刪除', '完成', 'success');
+        });
+    }
+
+    function selectSceneItem(itemId) {
+        state.selectedSceneItemId = itemId;
+        const item = state.sceneItems.find(row => Number(row.item_id) === itemId);
+        if (!item) {
+            return;
+        }
+        $('#sceneItemId').val(item.item_id);
+        $('#sceneTypeSelect').val(item.item_type);
+        $('#sceneGeometryType').val(item.geometry_type);
+        fillSceneLayerSelect();
+        fillSceneAssetSelect();
+        $('#sceneLayerSelect').val(item.layer_id);
+        $('#sceneAssetSelect').val(item.asset_id);
+        $('#sceneName').val(item.name);
+        $('#sceneWidth').val(item.width_m);
+        $('#sceneLength').val(item.length_m);
+        $('#sceneHeight').val(item.height_m);
+        $('#sceneRotation').val(item.rotation_deg);
+        $('#sceneColor').val(item.color || sceneTypeMeta[item.item_type]?.color || '#e3b44b');
+        $('#sceneOpacity').val(item.opacity);
+        $('#sceneDraftMeta').text('已選取 #' + item.item_id + ' / ' + (sceneTypeMeta[item.item_type]?.label || item.item_type));
+        const entity = state.sceneEntities.get(itemId);
+        if (entity) {
+            state.viewer.selectedEntity = entity;
+        }
     }
 
     function previewScatter() {
@@ -487,7 +760,35 @@
         state.mode = mode;
         $('.tool-button[data-mode]').removeClass('active');
         $('.tool-button[data-mode="' + mode + '"]').addClass('active');
-        const label = mode === 'add-tree' ? '點樹' : (mode === 'draw-scatter' ? '散佈區' : '選取');
+        if (mode === 'draw-scene-line') {
+            clearSceneSelection();
+            $('#sceneGeometryType').val('LINESTRING');
+            if ($('#sceneTypeSelect').val() === 'building' || $('#sceneTypeSelect').val() === 'object') {
+                $('#sceneTypeSelect').val('road');
+                syncSceneTypeDefaults();
+            }
+        }
+        if (mode === 'draw-scene-polygon') {
+            clearSceneSelection();
+            $('#sceneGeometryType').val('POLYGON');
+            if ($('#sceneTypeSelect').val() === 'building' || $('#sceneTypeSelect').val() === 'road' || $('#sceneTypeSelect').val() === 'object') {
+                $('#sceneTypeSelect').val('ground');
+                syncSceneTypeDefaults();
+            }
+        }
+        if (mode === 'add-scene-point') {
+            clearSceneSelection();
+            $('#sceneGeometryType').val('POINT');
+        }
+        const labelMap = {
+            'add-tree': '點樹',
+            'draw-scatter': '散佈區',
+            'add-scene-point': '放置元件',
+            'draw-scene-line': '畫線元件',
+            'draw-scene-polygon': '畫面元件',
+            'select': '選取'
+        };
+        const label = labelMap[mode] || '選取';
         $('#modeLabel').text(label);
     }
 
@@ -547,6 +848,131 @@
                 $('#treeScale').val(asset.default_scale || 1);
             }
         }
+    }
+
+    function syncSceneTypeDefaults() {
+        const type = $('#sceneTypeSelect').val() || 'building';
+        const meta = sceneTypeMeta[type] || sceneTypeMeta.object;
+        $('#sceneGeometryType').val(meta.geometry);
+        $('#sceneName').val(meta.label);
+        $('#sceneWidth').val(meta.width);
+        $('#sceneLength').val(meta.length);
+        $('#sceneHeight').val(meta.height);
+        $('#sceneColor').val(meta.color);
+        $('#sceneOpacity').val(meta.opacity);
+        fillSceneLayerSelect();
+        fillSceneAssetSelect();
+        syncSceneAssetDefaults();
+        clearSceneDraft();
+    }
+
+    function syncSceneAssetDefaults() {
+        const asset = findById(state.assets, 'asset_id', Number($('#sceneAssetSelect').val()));
+        if (!asset) {
+            return;
+        }
+        const metadata = parseJson(asset.metadata_json, {});
+        if (metadata.color) {
+            $('#sceneColor').val(metadata.color);
+        }
+        if (metadata.opacity) {
+            $('#sceneOpacity').val(metadata.opacity);
+        }
+        if (asset.default_height !== undefined && asset.default_height !== null) {
+            $('#sceneHeight').val(asset.default_height);
+        }
+    }
+
+    function scenePayload(action) {
+        return {
+            action: action,
+            project_id: state.project.project_id,
+            version_id: state.version.version_id,
+            layer_id: Number($('#sceneLayerSelect').val()),
+            asset_id: Number($('#sceneAssetSelect').val()),
+            item_type: $('#sceneTypeSelect').val(),
+            geometry_type: $('#sceneGeometryType').val(),
+            name: $('#sceneName').val(),
+            width_m: Number($('#sceneWidth').val()),
+            length_m: Number($('#sceneLength').val()),
+            height_m: Number($('#sceneHeight').val()),
+            rotation_deg: Number($('#sceneRotation').val()),
+            color: $('#sceneColor').val(),
+            opacity: Number($('#sceneOpacity').val())
+        };
+    }
+
+    function addExistingGeometryToPayload(payload, item) {
+        const geometry = parseJson(item && item.geometry_json, null);
+        if (!geometry) {
+            return;
+        }
+        payload.geometry_type = item.geometry_type;
+        if (item.geometry_type === 'POINT') {
+            payload.lon = item.lon;
+            payload.lat = item.lat;
+        } else if (item.geometry_type === 'LINESTRING') {
+            payload.coordinates = JSON.stringify(geometry.coordinates);
+        } else if (item.geometry_type === 'POLYGON') {
+            payload.coordinates = JSON.stringify(geometry.coordinates[0] || []);
+        }
+    }
+
+    function updateSceneDraftEntity() {
+        if (state.sceneDraftEntity) {
+            state.viewer.entities.remove(state.sceneDraftEntity);
+            state.sceneDraftEntity = null;
+        }
+        const positions = state.sceneDraftPoints.map(p => Cesium.Cartesian3.fromDegrees(p[0], p[1], 0));
+        if (positions.length === 0) {
+            return;
+        }
+        const geometryType = $('#sceneGeometryType').val();
+        if (geometryType === 'POLYGON' && positions.length >= 3) {
+            state.sceneDraftEntity = state.viewer.entities.add({
+                polygon: {
+                    hierarchy: positions,
+                    material: Cesium.Color.fromCssColorString($('#sceneColor').val() || '#74a05f').withAlpha(0.28),
+                    outline: true,
+                    outlineColor: Cesium.Color.WHITE
+                },
+                polyline: {
+                    positions: positions.concat([positions[0]]),
+                    width: 2,
+                    material: Cesium.Color.WHITE
+                }
+            });
+        } else {
+            state.sceneDraftEntity = state.viewer.entities.add({
+                polyline: {
+                    positions: positions,
+                    width: Math.max(2, Number($('#sceneWidth').val() || 4)),
+                    material: Cesium.Color.fromCssColorString($('#sceneColor').val() || '#656a6d').withAlpha(0.75)
+                }
+            });
+        }
+    }
+
+    function clearSceneDraft() {
+        state.sceneDraftPoints = [];
+        if (state.sceneDraftEntity) {
+            state.viewer.entities.remove(state.sceneDraftEntity);
+            state.sceneDraftEntity = null;
+        }
+        if (!$('#sceneItemId').val()) {
+            $('#sceneDraftMeta').text('點：直接放置；線/面：點選地圖後按儲存元件');
+        }
+    }
+
+    function clearSceneSelection() {
+        $('#sceneItemId').val('');
+        state.selectedSceneItemId = null;
+        $('#sceneDraftMeta').text('點：直接放置；線/面：點選地圖後按儲存元件');
+    }
+
+    function updateCountBadge() {
+        const total = state.trees.length + state.sceneItems.length;
+        $('#treeCountBadge').text(total).attr('title', '樹 ' + state.trees.length + ' / 元件 ' + state.sceneItems.length);
     }
 
     function zoomHome() {

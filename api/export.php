@@ -65,6 +65,14 @@ try {
             ORDER BY s.scatter_area_id ASC
         ");
         $stmt->execute([':project_id' => $projectId, ':version_id' => $versionId]);
+        $scatterAreas = $stmt->fetchAll();
+
+        $stmt = $pdo->prepare(app_scene_item_select_sql() . "
+            WHERE s.project_id = :project_id AND s.version_id = :version_id
+            ORDER BY s.item_id ASC
+        ");
+        $stmt->execute([':project_id' => $projectId, ':version_id' => $versionId]);
+        $sceneItems = $stmt->fetchAll();
 
         app_download_headers('cesium_scene_manifest_v' . $versionId . '.json', 'application/json; charset=utf-8');
         echo json_encode([
@@ -72,8 +80,10 @@ try {
             'version' => $version,
             'layers' => $layers,
             'assets' => $assets,
-            'scatter_areas' => $stmt->fetchAll(),
+            'scatter_areas' => $scatterAreas,
+            'scene_items' => $sceneItems,
             'tree_count' => count($trees),
+            'scene_item_count' => count($sceneItems),
             'exported_at' => date(DATE_ATOM),
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
         exit;
@@ -125,6 +135,35 @@ try {
                 'seed' => (int)$area['seed'],
                 'area_m2' => (float)$area['area_m2'],
                 'generated_count' => (int)$area['generated_count'],
+            ],
+        ];
+    }
+
+    $stmt = $pdo->prepare(app_scene_item_select_sql() . "
+        WHERE s.project_id = :project_id AND s.version_id = :version_id
+        ORDER BY s.item_id ASC
+    ");
+    $stmt->execute([':project_id' => $projectId, ':version_id' => $versionId]);
+    foreach ($stmt->fetchAll() as $item) {
+        $features[] = [
+            'type' => 'Feature',
+            'geometry' => json_decode((string)$item['geometry_json'], true),
+            'properties' => [
+                'feature_type' => 'scene_item',
+                'item_id' => (int)$item['item_id'],
+                'item_type' => $item['item_type'],
+                'geometry_type' => $item['geometry_type'],
+                'name' => $item['name'],
+                'asset_id' => (int)$item['asset_id'],
+                'asset_name' => $item['asset_name'],
+                'layer_id' => (int)$item['layer_id'],
+                'layer_name' => $item['layer_name'],
+                'height_m' => (float)$item['height_m'],
+                'width_m' => (float)$item['width_m'],
+                'length_m' => (float)$item['length_m'],
+                'rotation_deg' => (float)$item['rotation_deg'],
+                'color' => $item['color'],
+                'opacity' => (float)$item['opacity'],
             ],
         ];
     }
