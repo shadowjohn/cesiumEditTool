@@ -20,6 +20,19 @@
             default_limit: 350,
             max_limit: 1200
         };
+    const presentationModelAssets = {
+        vehicles: [
+            { id: 18, name: 'NSR150', scale: 2.45, minimumPixelSize: 34, speedBonus: 12, lift: 21, headingOffsetDeg: 0, color: '#ef4444' },
+            { id: 17, name: 'Duke390', scale: 2.55, minimumPixelSize: 34, speedBonus: 14, lift: 21, headingOffsetDeg: 0, color: '#f8fafc' },
+            { id: 19, name: '唐老師', scale: 2.25, minimumPixelSize: 32, speedBonus: 4, lift: 21, headingOffsetDeg: 0, color: '#f59e0b' },
+            { id: 29, name: '三輪機車', scale: 2.6, minimumPixelSize: 36, speedBonus: 0, lift: 21, headingOffsetDeg: 0, color: '#22c55e' },
+            { id: 30, name: 'VR150', scale: 2.45, minimumPixelSize: 34, speedBonus: 10, lift: 21, headingOffsetDeg: 0, color: '#38bdf8' }
+        ],
+        trees: [
+            { id: 35, name: '簡約樹1', scale: 3.5, minimumPixelSize: 18 },
+            { id: 36, name: '簡約樹2', scale: 3.9, minimumPixelSize: 18 }
+        ]
+    };
     const state = {
         viewer: null,
         mode: 'select',
@@ -695,6 +708,8 @@
         };
         document.body.classList.add('presentation-active');
         setMode('select');
+        state.viewer.clock.shouldAnimate = true;
+        state.viewer.clock.multiplier = 1;
         hideEditorEntitiesForPresentation();
         clearPresentationLayer();
         buildPresentationLayer();
@@ -730,6 +745,7 @@
         addDemoCloudDeck(centerLon, centerLat);
         addDemoSkyline(centerLon, centerLat);
         addDemoRoadSystem(centerLon, centerLat);
+        addDemoRoadsideTrees(centerLon, centerLat);
         addDemoTraffic(centerLon, centerLat);
         addDemoSign(centerLon, centerLat);
         addDemoWaterAndGreen(centerLon, centerLat);
@@ -769,10 +785,10 @@
         state.viewer.scene.skyAtmosphere.show = true;
         state.viewer.scene.fog.enabled = true;
         state.viewer.camera.flyTo({
-            destination: offsetPosition(centerLon, centerLat, 0, -1320, 115),
+            destination: offsetPosition(centerLon, centerLat, 0, -1240, 165),
             orientation: {
                 heading: Cesium.Math.toRadians(0),
-                pitch: Cesium.Math.toRadians(-6.5),
+                pitch: Cesium.Math.toRadians(-7.8),
                 roll: 0
             },
             duration: 1.2
@@ -780,9 +796,9 @@
     }
 
     function addDemoRoadSystem(centerLon, centerLat) {
-        const roadColor = Cesium.Color.fromCssColorString('#4f5961').withAlpha(0.98);
-        const asphaltColor = Cesium.Color.fromCssColorString('#242a30').withAlpha(0.96);
-        const laneColor = Cesium.Color.WHITE.withAlpha(0.85);
+        const roadColor = Cesium.Color.fromCssColorString('#6f7880').withAlpha(0.98);
+        const asphaltColor = Cesium.Color.fromCssColorString('#59636b').withAlpha(0.96);
+        const laneColor = Cesium.Color.WHITE.withAlpha(0.96);
         const shoulderColor = Cesium.Color.fromCssColorString('#71806f').withAlpha(0.74);
         const centerline = [
             [-26, -1180], [-14, -520], [2, 120], [18, 780], [34, 1480]
@@ -790,10 +806,10 @@
 
         addPresentationEntity({
             corridor: {
-                positions: centerline.map(p => offsetPosition(centerLon, centerLat, p[0], p[1], 4)),
+                positions: centerline.map(p => offsetPosition(centerLon, centerLat, p[0], p[1], 12)),
                 width: 206,
                 cornerType: Cesium.CornerType.ROUNDED,
-                height: 4,
+                height: 12,
                 material: asphaltColor
             }
         });
@@ -801,9 +817,9 @@
         [-116, 116].forEach(function (offset) {
             addPresentationEntity({
                 corridor: {
-                    positions: centerline.map(p => offsetPosition(centerLon, centerLat, p[0] + offset, p[1], 3)),
+                    positions: centerline.map(p => offsetPosition(centerLon, centerLat, p[0] + offset, p[1], 11)),
                     width: 22,
-                    height: 3,
+                    height: 11,
                     material: shoulderColor
                 }
             });
@@ -812,8 +828,8 @@
         [-76, -52, -28, -4, 28, 52, 76].forEach(function (offset) {
             addPresentationEntity({
                 polyline: {
-                    positions: centerline.map(p => offsetPosition(centerLon, centerLat, p[0] + offset, p[1], 8)),
-                    width: offset === -4 ? 5 : 3,
+                    positions: centerline.map(p => offsetPosition(centerLon, centerLat, p[0] + offset, p[1], 18)),
+                    width: offset === -4 ? 7 : 5,
                     material: laneColor,
                     depthFailMaterial: laneColor
                 }
@@ -823,7 +839,7 @@
         [-102, 102].forEach(function (offset) {
             addPresentationEntity({
                 polyline: {
-                    positions: centerline.map(p => offsetPosition(centerLon, centerLat, p[0] + offset, p[1], 14)),
+                    positions: centerline.map(p => offsetPosition(centerLon, centerLat, p[0] + offset, p[1], 23)),
                     width: 7,
                     material: roadColor,
                     depthFailMaterial: roadColor
@@ -834,54 +850,148 @@
         [-14, 14].forEach(function (offset) {
             addPresentationEntity({
                 corridor: {
-                    positions: centerline.map(p => offsetPosition(centerLon, centerLat, p[0] + offset, p[1], 5)),
+                    positions: centerline.map(p => offsetPosition(centerLon, centerLat, p[0] + offset, p[1], 13)),
                     width: 9,
-                    height: 5,
+                    height: 13,
                     material: Cesium.Color.fromCssColorString('#4d7444').withAlpha(0.86)
                 }
             });
         });
     }
 
+    function addDemoRoadsideTrees(centerLon, centerLat) {
+        const northMarks = [-1080, -760, -450, -130, 200, 530, 880, 1230];
+        [-154, 154].forEach(function (sideOffset, sideIdx) {
+            northMarks.forEach(function (north, idx) {
+                const asset = presentationModelAssets.trees[(idx + sideIdx) % presentationModelAssets.trees.length];
+                const jitter = ((idx % 3) - 1) * 12;
+                const east = sideOffset + jitter + north * 0.012;
+                const scale = asset.scale + ((idx + sideIdx) % 4) * 0.22;
+                const position = offsetPosition(centerLon, centerLat, east, north, 15);
+                addPresentationEntity({
+                    name: asset.name + ' 展示樹',
+                    position: position,
+                    orientation: Cesium.Transforms.headingPitchRollQuaternion(
+                        position,
+                        new Cesium.HeadingPitchRoll(Cesium.Math.toRadians((idx * 37 + sideIdx * 91) % 360), 0, 0)
+                    ),
+                    model: {
+                        uri: modelAssetUri(asset.id),
+                        scale: scale,
+                        minimumPixelSize: asset.minimumPixelSize,
+                        maximumScale: 70,
+                        runAnimations: true,
+                        shadows: Cesium.ShadowMode.DISABLED,
+                        color: Cesium.Color.fromCssColorString(sideIdx % 2 ? '#5ca457' : '#74b86d').withAlpha(0.96),
+                        colorBlendMode: Cesium.ColorBlendMode.MIX,
+                        colorBlendAmount: 0.28,
+                        heightReference: Cesium.HeightReference.NONE
+                    }
+                });
+            });
+        });
+    }
+
     function addDemoTraffic(centerLon, centerLat) {
-        const carColors = ['#0ea5e9', '#ef4444', '#f8fafc', '#f59e0b', '#2563eb', '#64748b'];
         const lanes = [-82, -58, -34, 34, 58, 82];
-        for (let i = 0; i < 36; i++) {
+        for (let i = 0; i < 18; i++) {
+            const asset = presentationModelAssets.vehicles[i % presentationModelAssets.vehicles.length];
             const laneOffset = lanes[i % lanes.length];
             const direction = laneOffset < 0 ? 1 : -1;
-            const speed = 24 + (i % 6) * 6;
-            const start = -1020 + i * 72;
+            const speed = 26 + (i % 6) * 5 + asset.speedBonus;
+            const start = -1080 + i * 108;
             const initialNorth = wrapRange(start, -1120, 1450);
-            const initialEast = laneOffset + initialNorth * 0.018;
-            const position = offsetPosition(centerLon, centerLat, initialEast, initialNorth, 13);
+            const position = trafficPosition(centerLon, centerLat, laneOffset, initialNorth, asset.lift);
+            const color = Cesium.Color.fromCssColorString(asset.color).withAlpha(0.82);
+            const trail = addPresentationEntity({
+                polyline: {
+                    positions: trafficTrailPositions(centerLon, centerLat, laneOffset, initialNorth, direction, asset.lift),
+                    width: 7,
+                    material: new Cesium.PolylineGlowMaterialProperty({
+                        glowPower: 0.28,
+                        taperPower: 0.72,
+                        color: color.withAlpha(0.78)
+                    }),
+                    depthFailMaterial: color.withAlpha(0.58)
+                }
+            });
             const entity = addPresentationEntity({
+                name: asset.name + ' 展示車流',
                 position: position,
                 orientation: Cesium.Transforms.headingPitchRollQuaternion(
                     position,
-                    new Cesium.HeadingPitchRoll(direction > 0 ? 0 : Math.PI, 0, 0)
+                    new Cesium.HeadingPitchRoll(trafficHeading(direction, asset), 0, 0)
                 ),
-                box: {
-                    dimensions: new Cesium.Cartesian3(8.5, 18, 4.2),
-                    material: Cesium.Color.fromCssColorString(carColors[i % carColors.length]).withAlpha(0.98),
-                    outline: true,
-                    outlineColor: Cesium.Color.WHITE.withAlpha(0.42)
-                },
-                point: {
-                    pixelSize: 8,
-                    color: Cesium.Color.fromCssColorString(carColors[i % carColors.length]).withAlpha(0.96),
-                    outlineColor: Cesium.Color.WHITE.withAlpha(0.6),
-                    outlineWidth: 1,
-                    disableDepthTestDistance: Number.POSITIVE_INFINITY
+                model: {
+                    uri: modelAssetUri(asset.id),
+                    scale: asset.scale,
+                    minimumPixelSize: asset.minimumPixelSize,
+                    maximumScale: 90,
+                    runAnimations: true,
+                    shadows: Cesium.ShadowMode.DISABLED,
+                    color: color.withAlpha(0.96),
+                    colorBlendMode: Cesium.ColorBlendMode.MIX,
+                    colorBlendAmount: 0.32,
+                    silhouetteColor: color.withAlpha(0.35),
+                    silhouetteSize: 0.7,
+                    heightReference: Cesium.HeightReference.NONE
                 }
             });
             const cb = function (clock) {
                 const seconds = Cesium.JulianDate.secondsDifference(clock.currentTime, clock.startTime);
                 const north = wrapRange(start + seconds * speed * direction, -1120, 1450);
-                entity.position = offsetPosition(centerLon, centerLat, laneOffset + north * 0.018, north, 13);
+                const current = trafficPosition(centerLon, centerLat, laneOffset, north, asset.lift);
+                const lean = Math.sin(seconds * 4.2 + i) * 0.035 * direction;
+                setEntityPosition(entity, current);
+                setEntityOrientation(entity, Cesium.Transforms.headingPitchRollQuaternion(
+                    current,
+                    new Cesium.HeadingPitchRoll(trafficHeading(direction, asset), 0, lean)
+                ));
+                setPolylinePositions(trail, trafficTrailPositions(centerLon, centerLat, laneOffset, north, direction, asset.lift));
             };
             state.viewer.clock.onTick.addEventListener(cb);
             state.trafficCallbacks.push(cb);
         }
+    }
+
+    function trafficPosition(centerLon, centerLat, laneOffset, north, lift) {
+        return offsetPosition(centerLon, centerLat, laneOffset + north * 0.018, north, lift || 10);
+    }
+
+    function trafficTrailPositions(centerLon, centerLat, laneOffset, north, direction, lift) {
+        const trailLength = 72;
+        return [
+            trafficPosition(centerLon, centerLat, laneOffset, north - direction * trailLength, (lift || 10) + 0.15),
+            trafficPosition(centerLon, centerLat, laneOffset, north, (lift || 10) + 0.15)
+        ];
+    }
+
+    function trafficHeading(direction, asset) {
+        return (direction > 0 ? 0 : Math.PI) + Cesium.Math.toRadians(Number(asset.headingOffsetDeg || 0));
+    }
+
+    function setEntityPosition(entity, position) {
+        if (entity.position && typeof entity.position.setValue === 'function') {
+            entity.position.setValue(position);
+            return;
+        }
+        entity.position = position;
+    }
+
+    function setEntityOrientation(entity, orientation) {
+        if (entity.orientation && typeof entity.orientation.setValue === 'function') {
+            entity.orientation.setValue(orientation);
+            return;
+        }
+        entity.orientation = orientation;
+    }
+
+    function setPolylinePositions(entity, positions) {
+        if (entity.polyline && entity.polyline.positions && typeof entity.polyline.positions.setValue === 'function') {
+            entity.polyline.positions.setValue(positions);
+            return;
+        }
+        entity.polyline.positions = positions;
     }
 
     function addDemoSign(centerLon, centerLat) {
@@ -901,8 +1011,8 @@
             position: offsetPosition(centerLon, centerLat, 0, gantryNorth, 88),
             billboard: {
                 image: signSpriteDataUri('Danjiang Rd'),
-                width: 430,
-                height: 72,
+                width: 360,
+                height: 60,
                 horizontalOrigin: Cesium.HorizontalOrigin.CENTER,
                 verticalOrigin: Cesium.VerticalOrigin.CENTER,
                 disableDepthTestDistance: Number.POSITIVE_INFINITY
@@ -1013,6 +1123,10 @@
         const entity = state.viewer.entities.add(options);
         state.presentationEntities.push(entity);
         return entity;
+    }
+
+    function modelAssetUri(assetId) {
+        return apiBase + '/model_asset.php?id=' + encodeURIComponent(assetId);
     }
 
     function cloudSpriteDataUri(seed) {
