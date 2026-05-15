@@ -59,6 +59,10 @@
         presentationEntities: [],
         presentationHiddenEntities: [],
         trafficCallbacks: [],
+        presentationAnimators: [],
+        presentationAnimationFrameId: null,
+        presentationStartMs: 0,
+        presentationLastFrameMs: 0,
         savedCamera: null,
         selectedTreeId: null,
         selectedSceneItemId: null,
@@ -716,6 +720,7 @@
         hideEditorEntitiesForPresentation();
         clearPresentationLayer();
         buildPresentationLayer();
+        startPresentationAnimationLoop();
         flyPresentationCamera();
         $('#modeLabel').text('展示模式');
         $('#saveLabel').text('Cinematic');
@@ -760,8 +765,44 @@
     function clearPresentationLayer() {
         state.trafficCallbacks.forEach(cb => state.viewer.clock.onTick.removeEventListener(cb));
         state.trafficCallbacks = [];
+        stopPresentationAnimationLoop();
         state.presentationEntities.forEach(entity => state.viewer.entities.remove(entity));
         state.presentationEntities = [];
+    }
+
+    function startPresentationAnimationLoop() {
+        if (state.presentationAnimationFrameId !== null) {
+            window.clearInterval(state.presentationAnimationFrameId);
+            state.presentationAnimationFrameId = null;
+        }
+        state.presentationStartMs = performance.now();
+        state.presentationLastFrameMs = state.presentationStartMs;
+        const animate = function () {
+            if (!state.presentationActive) {
+                return;
+            }
+            const now = performance.now();
+            const seconds = (now - state.presentationStartMs) / 1000;
+            const deltaSeconds = Math.min(0.08, Math.max(0, (now - state.presentationLastFrameMs) / 1000));
+            state.presentationLastFrameMs = now;
+            state.presentationAnimators.forEach(function (animator) {
+                animator(seconds, deltaSeconds);
+            });
+        };
+        animate();
+        state.presentationAnimationFrameId = window.setInterval(animate, 50);
+    }
+
+    function stopPresentationAnimationLoop() {
+        if (state.presentationAnimationFrameId !== null) {
+            window.clearInterval(state.presentationAnimationFrameId);
+            state.presentationAnimationFrameId = null;
+        }
+        state.presentationAnimators = [];
+    }
+
+    function addPresentationAnimator(animator) {
+        state.presentationAnimators.push(animator);
     }
 
     function hideEditorEntitiesForPresentation() {
@@ -1021,21 +1062,21 @@
             const asset = presentationModelAssets.vehicles[i % presentationModelAssets.vehicles.length];
             const laneOffset = lanes[i % lanes.length];
             const direction = laneOffset < 0 ? 1 : -1;
-            const speed = 26 + (i % 6) * 5 + asset.speedBonus;
-            const start = -1080 + i * 108;
+            const speed = 58 + (i % 6) * 9 + asset.speedBonus * 1.4;
+            const start = -1120 + i * 96;
             const initialNorth = wrapRange(start, -1120, 1450);
             const position = trafficPosition(centerLon, centerLat, laneOffset, initialNorth, asset.lift);
             const color = Cesium.Color.fromCssColorString(asset.color).withAlpha(0.82);
             const trail = addPresentationEntity({
                 polyline: {
                     positions: trafficTrailPositions(centerLon, centerLat, laneOffset, initialNorth, direction, asset.lift),
-                    width: 7,
+                    width: 9,
                     material: new Cesium.PolylineGlowMaterialProperty({
-                        glowPower: 0.28,
-                        taperPower: 0.72,
-                        color: color.withAlpha(0.78)
+                        glowPower: 0.34,
+                        taperPower: 0.86,
+                        color: color.withAlpha(0.86)
                     }),
-                    depthFailMaterial: color.withAlpha(0.58)
+                    depthFailMaterial: color.withAlpha(0.66)
                 }
             });
             const entity = addPresentationEntity({
@@ -1060,20 +1101,19 @@
                     heightReference: Cesium.HeightReference.NONE
                 }
             });
-            const cb = function (clock) {
-                const seconds = Cesium.JulianDate.secondsDifference(clock.currentTime, clock.startTime);
+            const cb = function (seconds) {
                 const north = wrapRange(start + seconds * speed * direction, -1120, 1450);
-                const current = trafficPosition(centerLon, centerLat, laneOffset, north, asset.lift);
-                const lean = Math.sin(seconds * 4.2 + i) * 0.035 * direction;
+                const animatedLane = laneOffset + Math.sin(seconds * 1.3 + i) * 2.6;
+                const current = trafficPosition(centerLon, centerLat, animatedLane, north, asset.lift);
+                const lean = Math.sin(seconds * 5.8 + i) * 0.07 * direction;
                 setEntityPosition(entity, current);
                 setEntityOrientation(entity, Cesium.Transforms.headingPitchRollQuaternion(
                     current,
                     new Cesium.HeadingPitchRoll(trafficHeading(direction, asset), 0, lean)
                 ));
-                setPolylinePositions(trail, trafficTrailPositions(centerLon, centerLat, laneOffset, north, direction, asset.lift));
+                setPolylinePositions(trail, trafficTrailPositions(centerLon, centerLat, animatedLane, north, direction, asset.lift));
             };
-            state.viewer.clock.onTick.addEventListener(cb);
-            state.trafficCallbacks.push(cb);
+            addPresentationAnimator(cb);
         }
     }
 
@@ -1082,7 +1122,7 @@
     }
 
     function trafficTrailPositions(centerLon, centerLat, laneOffset, north, direction, lift) {
-        const trailLength = 72;
+        const trailLength = 126;
         return [
             trafficPosition(centerLon, centerLat, laneOffset, north - direction * trailLength, (lift || 10) + 0.15),
             trafficPosition(centerLon, centerLat, laneOffset, north, (lift || 10) + 0.15)
@@ -1096,11 +1136,11 @@
     function addDemoPedestrians(centerLon, centerLat) {
         const asset = presentationModelAssets.people[0];
         const walkwayOffsets = [-108, 108];
-        for (let i = 0; i < 10; i++) {
+        for (let i = 0; i < 8; i++) {
             const walkwayOffset = walkwayOffsets[i % walkwayOffsets.length];
             const direction = walkwayOffset < 0 ? 1 : -1;
-            const speed = 1.45 + (i % 4) * 0.32;
-            const start = -1040 + i * 245;
+            const speed = 5.8 + (i % 5) * 1.05;
+            const start = -1080 + i * 176;
             const initialNorth = wrapRange(start, -1120, 1450);
             const initial = pedestrianPosition(centerLon, centerLat, walkwayOffset, initialNorth, asset.lift);
             const color = Cesium.Color.fromCssColorString(i % 2 ? '#60a5fa' : asset.color).withAlpha(0.95);
@@ -1126,19 +1166,18 @@
                     heightReference: Cesium.HeightReference.NONE
                 }
             });
-            const cb = function (clock) {
-                const seconds = Cesium.JulianDate.secondsDifference(clock.currentTime, clock.startTime);
+            const cb = function (seconds) {
                 const north = wrapRange(start + seconds * speed * direction, -1120, 1450);
-                const current = pedestrianPosition(centerLon, centerLat, walkwayOffset, north, asset.lift);
-                const sway = Math.sin(seconds * 5.4 + i) * 0.045;
+                const animatedWalkway = walkwayOffset + Math.sin(seconds * 1.6 + i) * 1.4;
+                const current = pedestrianPosition(centerLon, centerLat, animatedWalkway, north, asset.lift + Math.abs(Math.sin(seconds * 6.8 + i)) * 0.35);
+                const sway = Math.sin(seconds * 7.6 + i) * 0.08;
                 setEntityPosition(entity, current);
                 setEntityOrientation(entity, Cesium.Transforms.headingPitchRollQuaternion(
                     current,
                     new Cesium.HeadingPitchRoll(trafficHeading(direction, asset), 0, sway)
                 ));
             };
-            state.viewer.clock.onTick.addEventListener(cb);
-            state.trafficCallbacks.push(cb);
+            addPresentationAnimator(cb);
         }
     }
 
@@ -1148,10 +1187,10 @@
 
     function addDemoRiverTraffic(centerLon, centerLat) {
         const boats = [
-            { north: -650, start: -760, direction: 1, speed: 18, color: '#f8fafc', wake: '#dff7ff' },
-            { north: -250, start: 720, direction: -1, speed: 15, color: '#f97316', wake: '#fde68a' },
-            { north: 180, start: -920, direction: 1, speed: 12, color: '#38bdf8', wake: '#bae6fd' },
-            { north: 610, start: 840, direction: -1, speed: 10, color: '#e5e7eb', wake: '#dbeafe' }
+            { north: -650, start: -760, direction: 1, speed: 38, color: '#f8fafc', wake: '#dff7ff' },
+            { north: -250, start: 720, direction: -1, speed: 34, color: '#f97316', wake: '#fde68a' },
+            { north: 180, start: -920, direction: 1, speed: 29, color: '#38bdf8', wake: '#bae6fd' },
+            { north: 610, start: 840, direction: -1, speed: 25, color: '#e5e7eb', wake: '#dbeafe' }
         ];
         boats.forEach(function (boat, idx) {
             const initialEast = wrapRange(boat.start, -980, 980);
@@ -1161,13 +1200,13 @@
             const wake = addPresentationEntity({
                 polyline: {
                     positions: boatWakePositions(centerLon, centerLat, initialEast, boat.north, boat.direction),
-                    width: 8,
+                    width: 11,
                     material: new Cesium.PolylineGlowMaterialProperty({
-                        glowPower: 0.18,
-                        taperPower: 0.78,
-                        color: wakeColor
+                        glowPower: 0.24,
+                        taperPower: 0.88,
+                        color: wakeColor.withAlpha(0.72)
                     }),
-                    depthFailMaterial: wakeColor.withAlpha(0.34)
+                    depthFailMaterial: wakeColor.withAlpha(0.48)
                 }
             });
             const hull = addPresentationEntity({
@@ -1198,27 +1237,26 @@
                     outlineColor: boatColor.withAlpha(0.42)
                 }
             });
-            const cb = function (clock) {
-                const seconds = Cesium.JulianDate.secondsDifference(clock.currentTime, clock.startTime);
+            const cb = function (seconds) {
                 const east = wrapRange(boat.start + seconds * boat.speed * boat.direction, -980, 980);
-                const current = boatPosition(centerLon, centerLat, east, boat.north, 7);
+                const animatedNorth = boat.north + Math.sin(seconds * 0.9 + idx) * 14;
+                const current = boatPosition(centerLon, centerLat, east, animatedNorth, 7);
                 const heading = boat.direction > 0 ? Cesium.Math.toRadians(90) : Cesium.Math.toRadians(-90);
-                const roll = Math.sin(seconds * 1.2 + idx) * 0.025;
+                const roll = Math.sin(seconds * 2.2 + idx) * 0.05;
                 setEntityPosition(hull, current);
                 setEntityOrientation(hull, Cesium.Transforms.headingPitchRollQuaternion(
                     current,
                     new Cesium.HeadingPitchRoll(heading, 0, roll)
                 ));
-                const cabinPosition = boatPosition(centerLon, centerLat, east - boat.direction * 4, boat.north, 12);
+                const cabinPosition = boatPosition(centerLon, centerLat, east - boat.direction * 4, animatedNorth, 12);
                 setEntityPosition(cabin, cabinPosition);
                 setEntityOrientation(cabin, Cesium.Transforms.headingPitchRollQuaternion(
                     cabinPosition,
                     new Cesium.HeadingPitchRoll(heading, 0, roll)
                 ));
-                setPolylinePositions(wake, boatWakePositions(centerLon, centerLat, east, boat.north, boat.direction));
+                setPolylinePositions(wake, boatWakePositions(centerLon, centerLat, east, animatedNorth, boat.direction));
             };
-            state.viewer.clock.onTick.addEventListener(cb);
-            state.trafficCallbacks.push(cb);
+            addPresentationAnimator(cb);
         });
     }
 
@@ -1228,8 +1266,8 @@
 
     function boatWakePositions(centerLon, centerLat, east, north, direction) {
         return [
-            boatPosition(centerLon, centerLat, east - direction * 92, north - 8, 5.6),
-            boatPosition(centerLon, centerLat, east - direction * 42, north - 3, 5.8),
+            boatPosition(centerLon, centerLat, east - direction * 150, north - 16, 5.6),
+            boatPosition(centerLon, centerLat, east - direction * 82, north - 7, 5.8),
             boatPosition(centerLon, centerLat, east, north, 6)
         ];
     }
