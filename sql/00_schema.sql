@@ -116,6 +116,39 @@ CREATE INDEX IF NOT EXISTS idx_tree_project_version_xy ON tree_instances(project
 CREATE INDEX IF NOT EXISTS idx_tree_layer ON tree_instances(layer_id);
 CREATE INDEX IF NOT EXISTS idx_tree_asset ON tree_instances(asset_id);
 
+CREATE TABLE IF NOT EXISTS scene_items (
+    item_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id INTEGER NOT NULL,
+    version_id INTEGER NOT NULL,
+    layer_id INTEGER NOT NULL,
+    asset_id INTEGER NOT NULL,
+    item_type TEXT NOT NULL DEFAULT 'object',
+    geometry_type TEXT NOT NULL DEFAULT 'POINT',
+    name TEXT NOT NULL DEFAULT '',
+    lon REAL NOT NULL DEFAULT 0,
+    lat REAL NOT NULL DEFAULT 0,
+    height_m REAL NOT NULL DEFAULT 0,
+    width_m REAL NOT NULL DEFAULT 10,
+    length_m REAL NOT NULL DEFAULT 10,
+    depth_m REAL NOT NULL DEFAULT 0,
+    scale REAL NOT NULL DEFAULT 1,
+    rotation_deg REAL NOT NULL DEFAULT 0,
+    color TEXT NOT NULL DEFAULT '#e3b44b',
+    opacity REAL NOT NULL DEFAULT 0.75,
+    source TEXT NOT NULL DEFAULT 'manual',
+    properties_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    FOREIGN KEY (project_id) REFERENCES projects(project_id) ON DELETE CASCADE,
+    FOREIGN KEY (version_id) REFERENCES project_versions(version_id) ON DELETE CASCADE,
+    FOREIGN KEY (layer_id) REFERENCES layers(layer_id) ON DELETE RESTRICT,
+    FOREIGN KEY (asset_id) REFERENCES assets(asset_id) ON DELETE RESTRICT
+);
+
+CREATE INDEX IF NOT EXISTS idx_scene_items_project_version ON scene_items(project_id, version_id, item_type);
+CREATE INDEX IF NOT EXISTS idx_scene_items_layer ON scene_items(layer_id);
+CREATE INDEX IF NOT EXISTS idx_scene_items_asset ON scene_items(asset_id);
+
 CREATE TABLE IF NOT EXISTS annotations (
     annotation_id INTEGER PRIMARY KEY AUTOINCREMENT,
     project_id INTEGER NOT NULL,

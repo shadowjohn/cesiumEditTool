@@ -341,6 +341,72 @@ function app_wkt_polygon(array $points): string
     return 'POLYGON((' . implode(',', $coords) . '))';
 }
 
+function app_wkt_linestring(array $points): string
+{
+    if (count($points) < 2) {
+        app_fail('linestring 至少需要 2 個點。', 400);
+    }
+    $coords = [];
+    foreach ($points as $point) {
+        if (!is_array($point) || count($point) < 2) {
+            app_fail('linestring 點位格式不合法。', 400);
+        }
+        $lon = (float)$point[0];
+        $lat = (float)$point[1];
+        if (!app_valid_lon_lat($lon, $lat)) {
+            app_fail('linestring 包含不合法座標。', 400);
+        }
+        $coords[] = $lon . ' ' . $lat;
+    }
+    return 'LINESTRING(' . implode(',', $coords) . ')';
+}
+
+function app_geometry_from_params(array $params): array
+{
+    $geometryType = strtoupper(app_string($params, 'geometry_type', 'POINT'));
+    if ($geometryType === 'POINT') {
+        $lon = app_float($params, 'lon');
+        $lat = app_float($params, 'lat');
+        if ($lon === null || $lat === null || !app_valid_lon_lat($lon, $lat)) {
+            app_fail('點位座標不合法。', 400);
+        }
+        return [
+            'geometry_type' => 'POINT',
+            'wkt' => 'POINT(' . $lon . ' ' . $lat . ')',
+            'lon' => $lon,
+            'lat' => $lat,
+        ];
+    }
+
+    $points = app_json_param($params, 'coordinates');
+    if ($geometryType === 'LINESTRING') {
+        $wkt = app_wkt_linestring($points);
+    } elseif ($geometryType === 'POLYGON') {
+        $wkt = app_wkt_polygon($points);
+    } else {
+        app_fail('不支援的 geometry_type：' . $geometryType, 400);
+    }
+
+    $sumLon = 0.0;
+    $sumLat = 0.0;
+    $count = 0;
+    foreach ($points as $point) {
+        if (!is_array($point) || count($point) < 2) {
+            continue;
+        }
+        $sumLon += (float)$point[0];
+        $sumLat += (float)$point[1];
+        $count++;
+    }
+
+    return [
+        'geometry_type' => $geometryType,
+        'wkt' => $wkt,
+        'lon' => $count > 0 ? $sumLon / $count : 0.0,
+        'lat' => $count > 0 ? $sumLat / $count : 0.0,
+    ];
+}
+
 function app_area_m2(PDO $pdo, string $wkt): float
 {
     $stmt = $pdo->prepare('SELECT Area(Transform(GeomFromText(:wkt, 4326), 3826)) AS area_m2');
@@ -366,4 +432,31 @@ function app_download_headers(string $filename, string $contentType): void
         header('Content-Disposition: attachment; filename="' . $filename . '"');
         header('Cache-Control: no-store');
     }
+}
+
+function app_scene_item_select_sql(): string
+{
+    return "
+        SELECT
+            s.item_id, s.project_id, s.version_id, s.layer_id, s.asset_id,
+            s.item_type, s.geometry_type, s.name, s.lon, s.lat,
+            s.height_m, s.width_m, s.length_m, s.depth_m, s.scale, s.rotation_deg,
+            s.color, s.opacity, s.source, s.properties_json,
+            s.created_at, s.updated_at,
+            AsGeoJSON(s.geom) AS geometry_json,
+            a.name AS asset_name, a.kind AS asset_kind, a.source_type, a.source_ref,
+            a.metadata_json AS asset_metadata_json,
+            l.name AS layer_name
+        FROM scene_items s
+        JOIN assets a ON a.asset_id = s.asset_id
+        JOIN layers l ON l.layer_id = s.layer_id
+    ";
+}
+
+function app_scene_item_by_id(PDO $pdo, int $itemId): ?array
+{
+    $stmt = $pdo->prepare(app_scene_item_select_sql() . ' WHERE s.item_id = :item_id');
+    $stmt->execute([':item_id' => $itemId]);
+    $row = $stmt->fetch();
+    return $row ?: null;
 }
