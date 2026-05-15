@@ -1,0 +1,6 @@
+db/*.sqlite
+db/*.sqlite-*
+logs/*.log
+php_errors.log
+data/imports/*
+!data/imports/.gitkeep
