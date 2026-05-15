@@ -247,6 +247,15 @@ body.presentation-active #rightPanel {
     pointer-events: none;
 }
 
+body.presentation-active #toolRail {
+    opacity: 0.2;
+    transition: opacity 160ms ease;
+}
+
+body.presentation-active #toolRail:hover {
+    opacity: 1;
+}
+
 body.presentation-active #presentationHud {
     display: block;
 }
